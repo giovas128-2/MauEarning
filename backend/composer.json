@@ -1,0 +1,9 @@
+{
+  "license": "proprietary",
+  "require": {
+    "php": "^8.1",
+    "ext-openssl": "*",
+    "ext-pdo_sqlite": "*",
+    "phpmailer/phpmailer": "^6.9"
+  }
+}
