@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Carga from '@/components/carga';
 import Login from '@/components/login';
 import Register from '@/components/register';
@@ -17,13 +17,13 @@ function actualizarHash(
     | 'envioCorreoContraseña'
     | 'restablecer',
 ) {
-  if (typeof window !== 'undefined') {
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${window.location.search}#/${pantalla}`,
-    );
-  }
+  if (Platform.OS !== 'web') return;
+
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${window.location.search}#/${pantalla}`,
+  );
 }
 
 export default function Index() {
@@ -37,7 +37,7 @@ export default function Index() {
 
   useEffect(() => {
     const temporizador = setTimeout(() => {
-      if (typeof window === 'undefined') {
+      if (Platform.OS !== 'web') {
         setMostrarCarga(true);
         return;
       }
