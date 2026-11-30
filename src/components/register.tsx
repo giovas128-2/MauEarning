@@ -10,7 +10,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { apiRequest } from '@/utils/api';
+import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, setDoc } from 'firebase/firestore';
+import { auth, db } from '@/config/firebase';
 
 type RegisterProps = {
   onCancel: () => void;
@@ -27,6 +29,8 @@ export default function Register({
   const [apellidoPaterno, setApellidoPaterno] = useState('');
   const [apellidoMaterno, setApellidoMaterno] = useState('');
   const [correo, setCorreo] = useState('');
+  const [usuario, setUsuario] = useState('');
+  const [creandoCuenta, setCreandoCuenta] = useState(false);
   const [contrasena, setContrasena] = useState('');
   const [confirmarContrasena, setConfirmarContrasena] = useState('');
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
@@ -50,6 +54,7 @@ export default function Register({
       !apellidoPaterno.trim() ||
       !apellidoMaterno.trim() ||
       !correo.trim() ||
+      !usuario.trim() ||
       !contrasena ||
       !confirmarContrasena
     ) {
@@ -71,6 +76,7 @@ export default function Register({
       !apellidoPaterno.trim() ||
       !apellidoMaterno.trim() ||
       !correo.trim() ||
+      !usuario.trim() ||
       !contrasena ||
       !confirmarContrasena
     ) {
@@ -93,17 +99,47 @@ export default function Register({
       return;
     }
 
+    if (creandoCuenta) return;
+    setCreandoCuenta(true);
+    setMensaje('');
+    const email = correo.trim().toLowerCase();
+    let cuentaCreada = false;
+
     try {
-      await apiRequest('register', {
-        fullName: `${nombre.trim()} ${apellidoPaterno.trim()} ${apellidoMaterno.trim()}`,
-        email: correo.trim().toLowerCase(),
-        password: contrasena,
+      const credenciales = await createUserWithEmailAndPassword(auth, email, contrasena);
+      cuentaCreada = true;
+
+      // Los nombres de los campos corresponden a tu Excel.
+      await setDoc(doc(db, 'USUARIOS', credenciales.user.uid), {
+        id: credenciales.user.uid,
+        nombre: nombre.trim(),
+        'apellido paterno': apellidoPaterno.trim(),
+        'apellido materno': apellidoMaterno.trim(),
+        correo: email,
+        usuario: usuario.trim(),
       });
-      onAccountCreated(correo.trim().toLowerCase());
+
+      // El flujo actual de MauEarning regresa al formulario de inicio de sesión.
+      await signOut(auth);
+      onAccountCreated(email);
     } catch (error) {
-      setMensaje(
-        error instanceof Error ? error.message : 'No se pudo crear la cuenta.',
-      );
+      const code = error && typeof error === 'object' && 'code' in error
+        ? String(error.code) : '';
+      if (cuentaCreada) {
+        // La cuenta ya existe en Authentication, pero falta revisar el perfil.
+        setMensaje('Se creó la cuenta, pero no terminó de guardarse el perfil. No vuelvas a registrarte con el mismo correo; revisa Firestore.');
+      } else if (code === 'auth/email-already-in-use') {
+        setMensaje('Ya existe una cuenta en Firebase con ese correo.');
+      } else if (code === 'auth/invalid-email') {
+        setMensaje('Ingresa un correo electrónico válido.');
+      } else if (code === 'auth/weak-password') {
+        setMensaje('Firebase rechazó la contraseña. Usa una más segura.');
+      } else {
+        console.error('Error de registro Firebase:', error);
+        setMensaje('No se pudo crear la cuenta en Firebase. Revisa la consola.');
+      }
+    } finally {
+      setCreandoCuenta(false);
     }
   };
 
@@ -211,6 +247,20 @@ export default function Register({
             />
           </View>
 
+          <View style={styles.campo}>
+            <Text style={styles.etiqueta}>Nombre de usuario</Text>
+            <TextInput
+              style={styles.entrada}
+              value={usuario}
+              onChangeText={setUsuario}
+              placeholder="Elige tu nombre de usuario"
+              placeholderTextColor="#82938f"
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="Nombre de usuario"
+            />
+          </View>
+
           {renderPasswordField(
             'Contraseña',
             contrasena,
@@ -259,9 +309,12 @@ export default function Register({
               pressed && styles.botonPresionado,
             ]}
             onPress={crearCuenta}
+            disabled={creandoCuenta}
             accessibilityRole="button"
           >
-            <Text style={styles.textoCrearCuenta}>Crear cuenta</Text>
+            <Text style={styles.textoCrearCuenta}>
+              {creandoCuenta ? 'Creando cuenta...' : 'Crear cuenta'}
+            </Text>
           </Pressable>
 
           {mensaje ? <Text style={styles.mensaje}>{mensaje}</Text> : null}

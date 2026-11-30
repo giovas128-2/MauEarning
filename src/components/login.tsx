@@ -10,7 +10,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { apiRequest } from '@/utils/api';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { auth } from '@/config/firebase';
 
 type LoginProps = {
   onRegister: () => void;
@@ -23,24 +24,61 @@ export default function Login({ onRegister, onForgotPassword }: LoginProps) {
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
   const [mensaje, setMensaje] = useState('');
 
-  const iniciarSesion = async () => {
-    if (!correo.trim() || !contrasena) {
-      setMensaje('Ingresa tu correo electrónico y contraseña.');
-      return;
-    }
+  
+const iniciarSesion = async () => {
+  if (!correo.trim() || !contrasena) {
+    setMensaje('Ingresa tu correo electrónico y contraseña.');
+    return;
+  }
 
-    try {
-      await apiRequest('login', {
-        email: correo.trim().toLowerCase(),
-        password: contrasena,
-      });
-      setMensaje('Inicio de sesión correcto.');
-    } catch (error) {
-      setMensaje(
-        error instanceof Error ? error.message : 'No se pudo iniciar sesión.',
-      );
+  try {
+    const credenciales = await signInWithEmailAndPassword(
+      auth,
+      correo.trim().toLowerCase(),
+      contrasena
+    );
+
+    console.log(
+      'Usuario autenticado:',
+      credenciales.user.uid
+    );
+
+    setMensaje('¡Inicio de sesión correcto!');
+
+  } catch (error: unknown) {
+    const codigo =
+      error && typeof error === 'object' && 'code' in error
+        ? String(error.code)
+        : '';
+
+    switch (codigo) {
+      case 'auth/invalid-email':
+        setMensaje('El correo electrónico no es válido.');
+        break;
+
+      case 'auth/invalid-credential':
+      case 'auth/user-not-found':
+      case 'auth/wrong-password':
+        setMensaje('Correo o contraseña incorrectos.');
+        break;
+
+      case 'auth/too-many-requests':
+        setMensaje(
+          'Demasiados intentos. Inténtalo nuevamente más tarde.'
+        );
+        break;
+
+      case 'auth/network-request-failed':
+        setMensaje('Comprueba tu conexión a Internet.');
+        break;
+
+      default:
+        setMensaje('No se pudo iniciar sesión. Inténtalo de nuevo.');
+        console.error('Error de Firebase Authentication:', error);
     }
-  };
+  }
+};
+
 
   return (
     <KeyboardAvoidingView
