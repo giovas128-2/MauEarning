@@ -1,0 +1,111 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function sameOwner() {
+      return signedIn() && resource.data.id_usuario == request.auth.uid;
+    }
+    function newOwner() {
+      return signedIn() && request.resource.data.id_usuario == request.auth.uid;
+    }
+    function keysOnly(fields) { return request.resource.data.keys().hasOnly(fields); }
+    function immutableId(field, id) {
+      return request.resource.data[field] == id;
+    }
+    function unchangedIdentity(field, id) {
+      return request.resource.data[field] == id
+        && request.resource.data.id_usuario == resource.data.id_usuario;
+    }
+    function folderOwned(folderId) {
+      return folderId is string
+        && exists(/databases/$(database)/documents/CARPETAS/$(folderId))
+        && get(/databases/$(database)/documents/CARPETAS/$(folderId)).data.id_usuario == request.auth.uid;
+    }
+    function validParent(folderId, parentId) {
+      return parentId == null || (parentId != folderId && folderOwned(parentId));
+    }
+    function validFolder(folderId) {
+      return folderId == null || folderOwned(folderId);
+    }
+    // No almacenar la contraseña de Authentication en Firestore.
+    match /USUARIOS/{uid} {
+      allow get: if owner(uid);
+      allow list: if false;
+      allow create: if owner(uid)
+        && keysOnly(['id','nombre','apellido paterno','apellido materno','correo','usuario','foto_perfil'])
+        && request.resource.data.keys().hasAll(['id','nombre','apellido paterno','apellido materno','correo','usuario'])
+        && request.resource.data.id == uid
+        && request.resource.data.correo == request.auth.token.email;
+      allow update: if owner(uid) && resource.data.id == uid
+        && request.resource.data.id == uid
+        && request.resource.data.correo == resource.data.correo
+        && keysOnly(['id','nombre','apellido paterno','apellido materno','correo','usuario','foto_perfil']);
+      allow delete: if false;
+    }
+    match /CONFIGURACIONES/{uid} {
+      allow get: if owner(uid);
+      allow list: if false;
+      allow create, update: if owner(uid)
+        && keysOnly(['id_configuracion','id_usuario','notificaciones_activadas','anticipacion_notificacion','voz','velocidad','tono','modo_nocturno','vibracion','palabra_activacion'])
+        && request.resource.data.id_configuracion == uid
+        && request.resource.data.id_usuario == uid;
+      allow delete: if false;
+    }
+    match /CARPETAS/{folderId} {
+      allow read: if sameOwner();
+      allow create: if newOwner()
+        && keysOnly(['id_carpeta','id_usuario','id_carpeta_padre','nombre','icono','color','eliminado','lote_eliminacion'])
+        && immutableId('id_carpeta', folderId)
+        && validParent(folderId, request.resource.data.id_carpeta_padre);
+      allow update: if sameOwner() && newOwner()
+        && unchangedIdentity('id_carpeta', folderId)
+        && keysOnly(['id_carpeta','id_usuario','id_carpeta_padre','nombre','icono','color','eliminado','lote_eliminacion'])
+        && validParent(folderId, request.resource.data.id_carpeta_padre);
+      // Borrado lógico: la papelera se implementará en servicios.
+      allow delete: if false;
+    }
+    match /PENDIENTES/{taskId} {
+      allow read: if sameOwner();
+      allow create: if newOwner()
+        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion'])
+        && immutableId('id_pendiente', taskId)
+        && validFolder(request.resource.data.id_carpeta);
+      allow update: if sameOwner() && newOwner()
+        && unchangedIdentity('id_pendiente', taskId)
+        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion'])
+        && validFolder(request.resource.data.id_carpeta);
+      allow delete: if false;
+    }
+    match /NOTIFICACIONES/{notificationId} {
+      allow read: if sameOwner();
+      allow create: if newOwner()
+        && keysOnly(['id_notificacion','id_pendiente','id_usuario','fecha_notificacion','hora_notificacion','estado'])
+        && immutableId('id_notificacion', notificationId)
+        && request.resource.data.id_pendiente is string
+        && exists(/databases/$(database)/documents/PENDIENTES/$(request.resource.data.id_pendiente))
+        && get(/databases/$(database)/documents/PENDIENTES/$(request.resource.data.id_pendiente)).data.id_usuario == request.auth.uid;
+      allow update: if sameOwner() && newOwner()
+        && unchangedIdentity('id_notificacion', notificationId)
+        && request.resource.data.id_pendiente == resource.data.id_pendiente
+        && keysOnly(['id_notificacion','id_pendiente','id_usuario','fecha_notificacion','hora_notificacion','estado']);
+      allow delete: if false;
+    }
+    match /HISTORIALL/{historyId} {
+      allow read: if sameOwner();
+      allow create: if newOwner()
+        && keysOnly(['id_historial','id_usuario','id_pendiente','accion','fecha','hora','titulo_referencia'])
+        && immutableId('id_historial', historyId);
+      allow update, delete: if false;
+    }
+    match /PAPELERA/{trashId} {
+      allow read: if sameOwner();
+      allow create: if newOwner()
+        && keysOnly(['id_papelera','id_usuario','id_elemento','tipo_elemento','fecha_eliminacion','lote_eliminacion'])
+        && immutableId('id_papelera', trashId);
+      allow update: if false;
+      // Tras implementar restauración, definir borrado autorizado desde transacción.
+      allow delete: if false;
+    }
+  }
+}
