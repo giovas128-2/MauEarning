@@ -52,19 +52,33 @@ service cloud.firestore {
         && request.resource.data.id_usuario == uid;
       allow delete: if false;
     }
-    match /CARPETAS/{folderId} {
-      allow read: if sameOwner();
-      allow create: if newOwner()
-        && keysOnly(['id_carpeta','id_usuario','id_carpeta_padre','nombre','icono','color','eliminado','lote_eliminacion'])
-        && immutableId('id_carpeta', folderId)
-        && validParent(folderId, request.resource.data.id_carpeta_padre);
-      allow update: if sameOwner() && newOwner()
-        && unchangedIdentity('id_carpeta', folderId)
-        && keysOnly(['id_carpeta','id_usuario','id_carpeta_padre','nombre','icono','color','eliminado','lote_eliminacion'])
-        && validParent(folderId, request.resource.data.id_carpeta_padre);
-      // Borrado lógico: la papelera se implementará en servicios.
-      allow delete: if false;
-    }
+    match /CARPETAS/{carpetaId} {
+
+  function esPropietario() {
+    return request.auth != null
+      && resource.data.id_usuario == request.auth.uid;
+  }
+
+  allow create: if request.auth != null
+    && request.resource.data.id_usuario == request.auth.uid
+    && request.resource.data.id_carpeta == carpetaId
+    && request.resource.data.keys().hasAll([
+      'id_carpeta',
+      'id_usuario',
+      'id_carpeta_padre',
+      'nombre',
+      'icono',
+      'color'
+    ]);
+
+  allow read: if esPropietario();
+
+  allow update: if esPropietario()
+    && request.resource.data.id_usuario == resource.data.id_usuario
+    && request.resource.data.id_carpeta == resource.data.id_carpeta;
+
+  allow delete: if false;
+}
     match /PENDIENTES/{taskId} {
       allow read: if sameOwner();
       allow create: if newOwner()

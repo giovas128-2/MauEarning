@@ -51,10 +51,7 @@ export default function Index() {
           window.sessionStorage.setItem(CARGA_COMPLETADA_KEY, 'true');
         }
       } catch (error) {
-        console.error(
-          'No se pudo consultar o guardar el estado de carga.',
-          error,
-        );
+        console.warn('Error al preparar Firestore:', error);
       }
 
       setMostrarCarga(!cargaYaMostrada);

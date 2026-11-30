@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '@/config/firebase';
+import { cargarDemoFirestore } from '@/services/cargarDemoFirestore';
 
 type LoginProps = {
   onRegister: () => void;
@@ -37,6 +38,12 @@ const iniciarSesion = async () => {
       correo.trim().toLowerCase(),
       contrasena
     );
+    try {
+      await cargarDemoFirestore();
+      console.log('Las siete colecciones están preparadas.');
+    } catch (error) {
+      console.error('Error al preparar Firestore:', error);
+    }
 
     console.log(
       'Usuario autenticado:',
