@@ -1,5 +1,7 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+
 import Carga from '@/components/carga';
 import Login from '@/components/login';
 import Register from '@/components/register';
@@ -14,8 +16,7 @@ function actualizarHash(
     | 'login'
     | 'register'
     | 'recuperacionContraseña'
-    | 'envioCorreoContraseña'
-    | 'restablecer',
+    | 'envioCorreoContraseña',
 ) {
   if (Platform.OS !== 'web') return;
 
@@ -31,9 +32,7 @@ export default function Index() {
   const [mostrarRegistro, setMostrarRegistro] = useState(false);
   const [mostrarRecuperacion, setMostrarRecuperacion] = useState(false);
   const [mostrarCorreoEnviado, setMostrarCorreoEnviado] = useState(false);
-  const [restablecerContrasena, setRestablecerContrasena] = useState(false);
   const [correoRecuperacion, setCorreoRecuperacion] = useState('');
-  const [tokenRestablecimiento, setTokenRestablecimiento] = useState('');
 
   useEffect(() => {
     const temporizador = setTimeout(() => {
@@ -42,26 +41,18 @@ export default function Index() {
         return;
       }
 
-      const resetToken = new URLSearchParams(
-        window.location.hash.split('?')[1] ?? '',
-      ).get('token');
-      if (window.location.hash.startsWith('#/restablecer?') && resetToken) {
-        setTokenRestablecimiento(resetToken);
-        setRestablecerContrasena(true);
-        setMostrarCarga(false);
-        return;
-      }
-
       let cargaYaMostrada = false;
+
       try {
         cargaYaMostrada =
           window.sessionStorage.getItem(CARGA_COMPLETADA_KEY) === 'true';
+
         if (!cargaYaMostrada) {
           window.sessionStorage.setItem(CARGA_COMPLETADA_KEY, 'true');
         }
       } catch (error) {
         console.error(
-          'No se pudo consultar o guardar el estado de carga de esta pestaña.',
+          'No se pudo consultar o guardar el estado de carga.',
           error,
         );
       }
@@ -75,10 +66,7 @@ export default function Index() {
 
   const mostrarTema = useCallback(() => {
     setMostrarCarga(false);
-
-    if (typeof window !== 'undefined') {
-      actualizarHash('login');
-    }
+    actualizarHash('login');
   }, []);
 
   const abrirRegistro = useCallback(() => {
@@ -91,7 +79,6 @@ export default function Index() {
     setMostrarRegistro(false);
     setMostrarRecuperacion(false);
     setMostrarCorreoEnviado(false);
-    setRestablecerContrasena(false);
     actualizarHash('login');
   }, []);
 
@@ -99,7 +86,6 @@ export default function Index() {
     setMostrarRegistro(false);
     setMostrarRecuperacion(true);
     setMostrarCorreoEnviado(false);
-    setRestablecerContrasena(false);
     actualizarHash('recuperacionContraseña');
   }, []);
 
@@ -107,7 +93,6 @@ export default function Index() {
     setCorreoRecuperacion(email);
     setMostrarRecuperacion(false);
     setMostrarCorreoEnviado(true);
-    setRestablecerContrasena(false);
     actualizarHash('envioCorreoContraseña');
   }, []);
 
@@ -134,12 +119,6 @@ export default function Index() {
           email={correoRecuperacion}
           onBackToLogin={abrirLogin}
         />
-      ) : restablecerContrasena ? (
-        <RecuperacionContrasena
-          mode="reset"
-          token={tokenRestablecimiento}
-          onPasswordReset={abrirLogin}
-        />
       ) : mostrarRecuperacion ? (
         <RecuperacionContrasena
           mode="request"
@@ -147,7 +126,10 @@ export default function Index() {
           onEmailSent={mostrarVistaCorreo}
         />
       ) : (
-        <Login onRegister={abrirRegistro} onForgotPassword={abrirRecuperacion} />
+        <Login
+          onRegister={abrirRegistro}
+          onForgotPassword={abrirRecuperacion}
+        />
       )}
     </View>
   );
