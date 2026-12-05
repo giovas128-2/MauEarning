@@ -1,23 +1,32 @@
 {
   "expo": {
-    "name": "app1",
-    "slug": "app1",
+    "name": "MauEarning",
+    "slug": "mauearning",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/iconMauEarning.png",
     "scheme": "app1",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
+        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use the microphone."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/iconMauEarning-foreground.png",
+        "monochromeImage": "./assets/images/iconMauEarning-monochrome.png",
+        "backgroundColor": "#071B17"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
+      "package": "com.anonymous.app1"
     },
     "web": {
       "output": "static",
@@ -32,6 +41,16 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      "expo-speech-recognition",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/mauearning_alarma.wav"
+          ]
+        }
       ]
     ],
     "experiments": {
@@ -39,7 +58,16 @@
       "reactCompiler": true
     },
     "extra": {
-      "apiUrl": "http://192.168.1.223:8001"
-    }
+      "apiUrl": "http://192.168.1.223:8001",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "c840cd02-f523-4e89-8040-7189c21d8d2e"
+      }
+    },
+    "owner": "giovas128-2s-team"
   }
 }

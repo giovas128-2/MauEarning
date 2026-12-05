@@ -1,0 +1,33 @@
+MAUEARNING — ÍCONO PARA ANDROID
+
+1) Copia estos archivos a app1/assets/images/:
+   - iconMauEarning.png
+   - iconMauEarning-foreground.png
+   - iconMauEarning-monochrome.png
+
+2) Abre app1/app.json (NO eas.json). Dentro del objeto "expo":
+   "name": "MauEarning",
+   "icon": "./assets/images/iconMauEarning.png",
+
+3) Dentro de expo.android, REEMPLAZA sólo el objeto adaptiveIcon por:
+   "adaptiveIcon": {
+     "foregroundImage": "./assets/images/iconMauEarning-foreground.png",
+     "monochromeImage": "./assets/images/iconMauEarning-monochrome.png",
+     "backgroundColor": "#071B17"
+   }
+
+   Elimina referencias antiguas a android-icon-background.png dentro
+   de adaptiveIcon. NO borres android.package, plugins, permisos de
+   notificaciones ni ajustes de Firebase/EAS.
+
+4) Guarda app.json. Con tus cambios nativos respaldados si los hubiera:
+   npx expo prebuild --platform android
+   npx tsc --noEmit
+   npx eas-cli@latest build --platform android --profile preview
+
+   Si la instalación conserva el icono viejo, desinstalar o usar
+   prebuild --clean con respaldo de los archivos nativos puede ser
+   necesario. No desinstales si hay datos offline sin sincronizar.
+
+IMPORTANTE: el icono se incorpora durante la compilación del APK.
+No cambia al iniciar Metro. Tu app no necesita Google Play.

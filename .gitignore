@@ -40,8 +40,22 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-example
+# Example env file
+.env.example
 
 # generated native folders
 /ios
 /android
+
+# Variables privadas
+.env
+.env.*
+!.env.example
+
+# Credenciales privadas de Firebase
+serviceAccountKey.json
+firebase-adminsdk-*.json
+
+# APK y compilaciones
+*.apk
+*.aab
