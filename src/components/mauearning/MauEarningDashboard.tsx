@@ -14,10 +14,11 @@ import { guardarPerfil } from '@/services/mauearningProfile';
 import { askExactAlarmPermission, clearLocalRemindersOnSignOut, testNotificationInOneMinute } from '@/services/localReminders';
 import { Carpeta, Configuracion, Papelera, Pendiente } from '@/types/firestore';
 import FolderPostitBoard, { type FolderViewMode } from './FolderPostitBoard';
+import PostitCarousel from './PostitCarousel';
 import {
   finishTask, getReminderWarning, getSyncStatus, loadWorkspace, localDate, localTime, moveFolderToTrash,
   moveTaskToTrash, restoreTrash, saveFolder, saveSettings, saveTask, syncPending, updateTask,
-  updateFolderView, updateTaskAppearance,
+  updateFolderView, updateFolderPosition, updateTaskAppearance,
 } from '@/services/mauearningApp';
 
 const NightContext = React.createContext(false);
@@ -597,16 +598,11 @@ export default function MauEarningDashboard(){
         },editing?'Pendiente actualizado.':'Pendiente guardado.',()=>editing?setPage('taskDetail'):taskFolder?openFolder(taskFolder):back())}/></View></View>
       </View>;
     }
-    if(page==='taskDetail') return <View><Heading title="Post-it" back={backFromTask}/>{currentTask?<><View style={{alignItems:'center',paddingTop:18,paddingBottom:24}}>
-      <View style={{backgroundColor:currentTask.nota_color??NOTE_COLORS[0],width:'88%',minHeight:currentTask.nota_tamano==='grande'?300:currentTask.nota_tamano==='pequena'?185:245,padding:22,borderRadius:2,elevation:5,
-        transform:[{rotate:String(currentTask.nota_rotacion??0)+'deg'}]}}>
-        <Text style={{color:'#53645F',fontSize:12}}>{currentTask.tipo==='alarma'?'⏰ Alarma':currentTask.tipo==='recordatorio'?'🔔 Recordatorio':'☑ Tarea'}{currentTask.nota_favorita?'   ★':''}</Text>
-        <Text style={{color:C.ink,fontSize:24,fontWeight:'700',lineHeight:33,marginTop:19}}>{currentTask.titulo}</Text>
-        {currentTask.descripcion?<Text style={{fontSize:14,color:'#465653',marginTop:14}}>{currentTask.descripcion}</Text>:null}
-        <View style={{flex:1}}/>
-        <Text style={{fontSize:12,color:'#53645F',marginTop:20}}>📅 {fmt(currentTask.fecha)}   ⏰ {currentTask.hora}</Text>
-      </View>
-    </View><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
+    if(page==='taskDetail') return <View><Heading title="Post-it" back={backFromTask}/>{currentTask?<><PostitCarousel
+      notes={visibleTasks.filter(t=>t.id_carpeta===currentTask.id_carpeta)}
+      selectedId={currentTask.id_pendiente}
+      onSelect={setSelectedTask} dark={night}
+    /><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
       {currentTask.descripcion?<Text style={ui.mutedText}>{currentTask.descripcion}</Text>:null}
       <View style={ui.separator}/><Text style={ui.detailRow}>◷  Hora                       {currentTask.hora}</Text><Text style={ui.detailRow}>▦  Fecha                      {fmt(currentTask.fecha)}</Text><Text style={ui.detailRow}>▱  Carpeta                    {folders.find(f=>f.id_carpeta===currentTask.id_carpeta)?.nombre??'Sin carpeta'}</Text><Text style={ui.detailRow}>Estado                       {currentTask.estado}</Text><Text style={ui.caption}>Creado: {new Date(currentTask.fecha_creacion).toLocaleString()}</Text></View>
       <View style={ui.panel}>
@@ -662,14 +658,14 @@ export default function MauEarningDashboard(){
       </View>
       <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent,vista:folderView}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
     </View>;
-    if(page==='folderDetail') return <View>
+    if(page==='folderDetail') return <View style={{flex:1}}>
       <Heading title="Carpetas" back={()=>currentFolder?.id_carpeta_padre?openFolder(currentFolder.id_carpeta_padre):back()}
         right={<Pressable onPress={()=>setFolderDeleteConfirm(v=>!v)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
       {currentFolder?<>
-        <View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33'}]}>
-          <Text style={{fontSize:36}}>{currentFolder.icono}</Text>
-          <View style={{flex:1}}><Text style={ui.detailTitle}>{currentFolder.nombre}</Text>
-            <Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes · Tablero de Post-its</Text>
+        <View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33',marginBottom:7,padding:9}]}>
+          <Text style={{fontSize:25}}>{currentFolder.icono}</Text>
+          <View style={{flex:1}}><Text style={[ui.detailTitle,{fontSize:18,marginVertical:2}]}>{currentFolder.nombre}</Text>
+            <Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes directos</Text>
           </View>
         </View>
         {folderDeleteConfirm?<View style={ui.panel}>
@@ -680,17 +676,20 @@ export default function MauEarningDashboard(){
             <View style={{flex:1}}><Button small label="Cancelar" secondary onPress={()=>setFolderDeleteConfirm(false)}/></View>
           </View>
         </View>:null}
-        <View style={ui.twoCol}><View style={{flex:1}}>
-          <Button small label="+ Nuevo Post-it" onPress={()=>openTaskForm(currentFolder.id_carpeta)}/>
-        </View><View style={{flex:1}}>
-          <Button small label="+ Subcarpeta" secondary onPress={()=>openFolderForm(currentFolder.id_carpeta)}/>
-        </View></View>
         <FolderPostitBoard
           key={currentFolder.id_carpeta}
           folder={currentFolder} folders={visibleFolders} tasks={visibleTasks} dark={night}
           onOpenFolder={openFolder} onOpenTask={openTask}
-          onChangeView={mode=>void run(()=>updateFolderView(currentFolder.id_carpeta,mode),'Vista de carpeta guardada.')}
+          onChangeView={mode=>void run(()=>updateFolderView(currentFolder.id_carpeta,mode),'Vista guardada.')}
+          onChangeFolderView={(id,mode)=>void run(()=>updateFolderView(id,mode),'Vista de la subcarpeta guardada.')}
           onMoveNote={(id,x,y)=>void run(()=>updateTaskAppearance(id,{nota_x:x,nota_y:y}),'Nota reubicada.')}
+          onMoveFolder={(id,x,y)=>void run(()=>updateFolderPosition(id,x,y),'Cuadro reubicado.')}
+          onDeleteFolder={id=>{
+            const target=folders.find(f=>f.id_carpeta===id);
+            if(target)void run(()=>moveFolderToTrash(target,folders,tasks),'Subcarpeta enviada a papelera.');
+          }}
+          onNewNote={()=>openTaskForm(currentFolder.id_carpeta)}
+          onNewFolder={()=>openFolderForm(currentFolder.id_carpeta)}
         />
       </>:null}
     </View>;
@@ -893,13 +892,16 @@ export default function MauEarningDashboard(){
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
       <StatusBar barStyle={dark?'light-content':'dark-content'}/>
       <BrandHeader dark={dark} status={syncStatus} onRetry={()=>void retrySync()}/>
-      <ScrollView style={{flex:1}} contentContainerStyle={[ui.scroll,dark&&{backgroundColor:night?'#080A09':C.dark},page==='voice'&&{flexGrow:1}]} keyboardShouldPersistTaps="handled">
+      {page==='folderDetail'?<View style={{flex:1,paddingHorizontal:10,paddingTop:7,backgroundColor:night?'#080A09':C.bg}}>
+        {banner?<Pressable onPress={()=>setBanner('')} style={ui.banner}><Text style={ui.bannerText}>{banner}  ×</Text></Pressable>:null}
+        {content}
+      </View>:<ScrollView style={{flex:1}} contentContainerStyle={[ui.scroll,dark&&{backgroundColor:night?'#080A09':C.dark},page==='voice'&&{flexGrow:1}]} keyboardShouldPersistTaps="handled">
         {syncStatus && !syncStatus.online && !syncStatus.hasCachedData ? <View style={ui.notice}>
           <Text style={ui.noticeText}>Para cargar tus carpetas y pendientes por primera vez, inicia sesión y abre MauEarning con internet. Después podrás trabajar sin conexión.</Text>
         </View> : null}
         {banner?<Pressable onPress={()=>setBanner('')} style={[ui.banner,dark&&{backgroundColor:'#335253'}]}><Text style={[ui.bannerText,dark&&{color:'white'}]}>{banner}  ×</Text></Pressable>:null}
         {content}
-      </ScrollView>
+      </ScrollView>}
       {page==='tabs'?bottom:null}
       <Modal visible={guideVisible && page==='voice'} transparent animationType="fade" onRequestClose={()=>setGuideVisible(false)}>
         <View style={ui.guideOverlay}><View style={ui.guideCard}>
