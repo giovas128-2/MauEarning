@@ -175,7 +175,6 @@ export default function MauEarningDashboard(){
   const [historyFilter,setHistoryFilter] = useState<'todos'|'pendientes'|'hoy'|'mañana'|'completados'>('todos');
   const [historySearch,setHistorySearch] = useState('');
   const [foldersSearch,setFoldersSearch] = useState('');
-  const [folderTasksSearch,setFolderTasksSearch] = useState('');
   const [locationPicker,setLocationPicker] = useState(false);
   const [customIconInput,setCustomIconInput] = useState(false);
   const [talkContinuous,setTalkContinuous] = useState(false);
@@ -342,7 +341,7 @@ export default function MauEarningDashboard(){
     if(period==='PM'&&hour<12)hour+=12;
     setTaskTime(`${String(hour).padStart(2,'0')}:${match[2]}`);
   }
-  function openFolder(id:string){setSelectedFolder(id);setFolderTasksSearch('');setFolderDeleteConfirm(false);setPage('folderDetail');}
+  function openFolder(id:string){setSelectedFolder(id);setFolderDeleteConfirm(false);setPage('folderDetail');}
   function openTask(id:string){setSelectedTask(id);setTaskReturnFolder(page==='folderDetail'?selectedFolder:null);setPage('taskDetail');}
   function backFromTask(){if(taskReturnFolder){openFolder(taskReturnFolder);}else{back();}}
   // Mauricio alterna: hablar -> esperar a que termine la voz -> escuchar -> siguiente paso.
@@ -789,7 +788,17 @@ export default function MauEarningDashboard(){
         (!historySearch.trim()||normalizeVoice([t.titulo,t.descripcion,folders.find(f=>f.id_carpeta===t.id_carpeta)?.nombre??''].join(' ')).includes(normalizeVoice(historySearch))));
       return <View><Text style={ui.eyebrow}>CADA PASO CUENTA</Text><Text style={ui.pageTitle}>Tu historial</Text><Text style={ui.mutedText}>Lo que viene y todo lo que ya lograste.</Text><View style={ui.statHero}><Text style={ui.captionLight}>Pendientes por realizar</Text><Text style={ui.statNumber}>{activeTasks.length}</Text><Text style={ui.captionLight}>Un pendiente a la vez, a tu ritmo.</Text></View><View style={ui.twoCol}><View style={ui.statMini}><Text style={ui.caption}>▦ Para hoy</Text><Text style={ui.statMiniNumber}>{activeTasks.filter(t=>t.fecha===today).length}</Text><Text style={ui.caption}>pendientes</Text></View><View style={ui.statMini}><Text style={ui.caption}>▦ Para mañana</Text><Text style={ui.statMiniNumber}>{activeTasks.filter(t=>t.fecha===tomorrow).length}</Text><Text style={ui.caption}>pendientes</Text></View></View>
       <Text style={[ui.taskTitle,{marginTop:20}]}>Tu actividad</Text><SearchBox value={historySearch} onChange={setHistorySearch} placeholder="Buscar pendientes e historial..."/><View style={ui.choiceWrap}>{(['todos','pendientes','hoy','mañana','completados'] as const).map(f=><Pressable key={f} style={[ui.chip,historyFilter===f&&ui.chipActive]} onPress={()=>setHistoryFilter(f)}><Text style={ui.chipText}>{f.charAt(0).toUpperCase()+f.slice(1)}</Text></Pressable>)}</View>
-      {filtered.map(taskRow)}{filtered.length===0?<Text style={ui.emptyText}>No hay actividades en este filtro.</Text>:null}
+            <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:12,marginTop:5}}>
+        {filtered.map((item,index)=><Pressable key={item.id_pendiente} onPress={()=>openTask(item.id_pendiente)}
+          accessibilityRole="button" accessibilityLabel={'Abrir Post-it '+item.titulo}
+          style={{width:'47%',minHeight:142,backgroundColor:item.nota_color??NOTE_COLORS[index%NOTE_COLORS.length],
+            padding:12,borderRadius:3,elevation:2,marginBottom:4}}>
+          <Text style={{fontSize:11,color:'#475D57'}}>{item.tipo==='alarma'?'⏰':item.tipo==='recordatorio'?'🔔':'☑'} {item.nota_favorita?'★':''}</Text>
+          <Text numberOfLines={4} style={{fontSize:15,fontWeight:'700',color:C.ink,marginTop:12,flex:1}}>{item.titulo}</Text>
+          <Text style={{fontSize:10,color:'#52625C',marginTop:9}}>{fmt(item.fecha)} · {item.hora}</Text>
+          {item.estado==='completado'?<Text style={{fontSize:10,color:C.teal,fontWeight:'700'}}>✓ Hecho</Text>:null}
+        </Pressable>)}
+      </View>{filtered.length===0?<Text style={ui.emptyText}>No hay actividades en este filtro.</Text>:null}
       <Text style={ui.sectionCaption}>REGISTRO DE ACCIONES</Text>{(data?.history??[]).filter(h=>!historySearch.trim()||normalizeVoice([h.titulo_referencia??'',h.accion,h.fecha].join(' ')).includes(normalizeVoice(historySearch))).slice().reverse().slice(0,8).map(h=><Text key={h.id_historial} style={ui.activityText}>• {h.titulo_referencia??'Pendiente'} · {h.accion} · {fmt(h.fecha)}</Text>)}</View>;
     }
     if(tab==='carpetas') return <View><Heading title="Carpetas" right={<Pressable style={ui.addCircle} onPress={()=>openFolderForm()}><Text style={{color:'white',fontSize:23}}>+</Text></Pressable>}/><SearchBox value={foldersSearch} onChange={setFoldersSearch} placeholder="Buscar carpetas..."/><View style={ui.folderGrid}>{visibleFolders.filter(f=>(foldersSearch.trim()?true:!f.id_carpeta_padre) && normalizeVoice(f.nombre).includes(normalizeVoice(foldersSearch))).map(f=><Pressable key={f.id_carpeta} style={ui.folderTile} onPress={()=>openFolder(f.id_carpeta)}><Text style={ui.folderTileIcon}>{f.icono}</Text><Text style={ui.taskTitle}>{f.nombre}</Text><Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===f.id_carpeta).length} pendientes</Text><View style={[ui.folderBar,{backgroundColor:f.color}]}/></Pressable>)}<Pressable onPress={()=>openFolderForm()} style={[ui.folderTile,ui.folderAdd]}><Text style={ui.folderAddIcon}>＋</Text><Text style={ui.caption}>Nueva carpeta</Text></Pressable></View></View>;
