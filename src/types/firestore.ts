@@ -36,6 +36,9 @@ export interface Carpeta {
   color: string;
   /** Cada carpeta recuerda su modo visual de tablero. */
   vista?: 'disperso' | 'ordenado';
+  /** Ubicación del cuadro dentro del lienzo de la carpeta padre. */
+  tablero_x?: number;
+  tablero_y?: number;
   eliminado?: boolean; // AMPLIACIÓN: borrado lógico
   lote_eliminacion?: Id | null; // AMPLIACIÓN: restauración de árboles
 }
