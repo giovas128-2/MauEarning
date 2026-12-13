@@ -6,7 +6,7 @@
  * Coordenadas lógicas: mover y escalar no alteran las posiciones persistidas.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, PanResponder, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Carpeta, Pendiente } from '@/types/firestore';
 
 export type FolderViewMode = 'disperso' | 'ordenado';
@@ -205,8 +205,8 @@ export default function FolderPostitBoard({
   const [selection,setSelection]=useState<string|null>(null);
   const [pinching,setPinching]=useState(false);
   const origin=useRef<{distance:number;scale:number}|null>(null);
-  const xscroll=useRef<ScrollView|null>(null);
-  const yscroll=useRef<ScrollView|null>(null);
+  const xscroll=useRef<ScrollViewInstance|null>(null);
+  const yscroll=useRef<ScrollViewInstance|null>(null);
   const adjust=(v:number)=>setScale(clamp(Math.round(v*100)/100,.35,2.5));
   const distance=(points:readonly Touch[])=>points.length>1?
     Math.hypot(points[0].pageX-points[1].pageX,points[0].pageY-points[1].pageY):0;
