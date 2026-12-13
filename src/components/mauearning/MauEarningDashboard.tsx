@@ -565,6 +565,16 @@ export default function MauEarningDashboard(){
             <View style={[ui.choiceWrap,{marginTop:10,marginBottom:0}]}><Pressable onPress={()=>setTaskFolder(null)} style={[ui.chip,taskFolder===null&&ui.chipActive]}><Text style={ui.chipText}>Sin carpeta</Text></Pressable>{visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>setTaskFolder(f.id_carpeta)} style={[ui.chip,taskFolder===f.id_carpeta&&ui.chipActive]}><Text style={ui.chipText}>{f.icono} {f.nombre}</Text></Pressable>)}</View>
           </View>
         </View>
+        <View style={ui.panel}>
+          <Text style={[ui.taskTitle,{marginBottom:9}]}>🗒️ Color del Post-it</Text>
+          <Text style={ui.caption}>La nota quedará guardada con este color dentro de la carpeta.</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:11,marginTop:13}}>
+            {NOTE_COLORS.map(color=><Pressable key={color} onPress={()=>setTaskNoteColor(color)}
+              accessibilityRole="button" accessibilityLabel={'Elegir color '+color}
+              accessibilityState={{selected:taskNoteColor===color}}
+              style={{width:40,height:40,backgroundColor:color,borderRadius:4,borderWidth:taskNoteColor===color?3:1,borderColor:taskNoteColor===color?C.teal:'#CED9D5'}}/>)}
+          </View>
+        </View>
         <View style={ui.panel}><Field label="☑  Pendiente" value={taskTitle} onChange={setTaskTitle} multiline placeholder="¿Qué necesitas recordar?"/>
           <Field label="Descripción (opcional)" value={taskDescription} onChange={setTaskDescription} multiline placeholder="Detalles adicionales"/>
         </View>
@@ -604,6 +614,14 @@ export default function MauEarningDashboard(){
         </View>
         {customIconInput?<Field label="Icono personalizado (emoji)" value={folderIcon} onChange={setFolderIcon} placeholder="🎓"/>:null}
         <Text style={[ui.label,{marginTop:12}]}>Color</Text><View style={ui.choiceWrap}>{COLORS.map(color=><Pressable key={color} onPress={()=>setFolderColor(color)} style={[ui.colorOption,{backgroundColor:color},color===folderColor&&{borderWidth:3,borderColor:night?'white':C.ink}]}/>)}</View>
+        <Text style={[ui.taskTitle,{marginTop:9,marginBottom:9}]}>Presentación de los Post-its</Text>
+        <View style={ui.choiceRow}>{(['disperso','ordenado'] as const).map(mode=>
+          <Pressable key={mode} onPress={()=>setFolderView(mode)}
+            style={[ui.choice,folderView===mode&&ui.selectedChoice]}>
+            <Text style={ui.choiceText}>{mode==='disperso'?'✦ Dispersos':'▦ Ordenados'}</Text>
+          </Pressable>)}</View>
+        <Text style={ui.caption}>Cada carpeta guarda su distribución. Podrás cambiarla más adelante.</Text>
+
       </View>
       <View style={ui.panel}><Text style={[ui.taskTitle,{marginBottom:10}]}>▱  Ubicación</Text>
         <Text style={[ui.caption,{fontSize:14,marginBottom:9}]}>{folderPath(folderParent)}</Text>
@@ -654,6 +672,12 @@ export default function MauEarningDashboard(){
           <View style={ui.choiceWrap}>
             <Pressable onPress={()=>setTaskFolder(null)} style={[ui.voiceChip,taskFolder===null&&{backgroundColor:'#256B62'}]}><Text style={ui.voiceChipText}>Sin carpeta</Text></Pressable>
             {visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>setTaskFolder(f.id_carpeta)} style={[ui.voiceChip,taskFolder===f.id_carpeta&&{backgroundColor:'#256B62'}]}><Text style={ui.voiceChipText}>{f.icono} {f.nombre}</Text></Pressable>)}
+          </View>
+          <Text style={[ui.label,{color:'#B0E7DE',marginTop:5}]}>Color del Post-it</Text>
+          <View style={{flexDirection:'row',gap:9,flexWrap:'wrap',marginBottom:9}}>
+            {NOTE_COLORS.map(color=><Pressable key={color} onPress={()=>setTaskNoteColor(color)}
+              accessibilityLabel={'Color '+color}
+              style={{width:34,height:34,backgroundColor:color,borderRadius:4,borderWidth:taskNoteColor===color?3:1,borderColor:taskNoteColor===color?'white':'transparent'}}/>)}
           </View>
           <Button label="Revisar y confirmar pendiente" onPress={()=>{cancelSpeech();stopListening(true);setPage('voiceConfirm');}}/>
         </View>:null}
