@@ -129,7 +129,7 @@ function SmallNote({ task, index, zoom }: { task: Pendiente; index: number; zoom
 }
 
 function BoardCanvas({
-  tasks, mode, zoom, baseWidth, onOpenTask, onMoveNote, dark,
+  tasks, mode, zoom, baseWidth, onOpenTask, onMoveNote, dark, minHeight = 300,
 }: {
   tasks: Pendiente[];
   mode: FolderViewMode;
@@ -138,12 +138,13 @@ function BoardCanvas({
   onOpenTask: (id: string) => void;
   onMoveNote: (id: string, x: number, y: number) => void;
   dark?: boolean;
+  minHeight?: number;
 }) {
-  const width = Math.max(baseWidth, 315);
-  const columns = width > 540 ? 3 : 2;
+  const width = Math.max(baseWidth, 155);
+  const columns = width > 540 ? 3 : width > 285 ? 2 : 1;
   const noteWidth = (width - 26 - 12 * (columns - 1)) / columns;
   const maxSavedY = tasks.reduce((max, task) => Math.max(max, finite(task.nota_y) ? task.nota_y : 0), 0);
-  const height = Math.max(390, Math.ceil(tasks.length / columns) * 165 + 36, maxSavedY + 185);
+  const height = Math.max(minHeight, Math.ceil(tasks.length / columns) * 165 + 36, maxSavedY + 185);
   return (
     <View style={{
       width: width * zoom, height: height * zoom,
@@ -178,6 +179,48 @@ function BoardCanvas({
       ) : null}
     </View>
   );
+}
+
+function TaskZones({
+  tasks, mode, zoom, baseWidth, dark, onOpenTask, onMoveNote,
+}: {
+  tasks: Pendiente[];
+  mode: FolderViewMode;
+  zoom: number;
+  baseWidth: number;
+  dark?: boolean;
+  onOpenTask: (id: string) => void;
+  onMoveNote: (id: string, x: number, y: number) => void;
+}) {
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  const active = tasks.filter(t => t.estado !== 'completado' && t.fecha !== today);
+  const dueToday = tasks.filter(t => t.estado !== 'completado' && t.fecha === today);
+  const done = tasks.filter(t => t.estado === 'completado');
+  const groups = [
+    { title: 'Hacer', notes: active, size: Math.max(315, baseWidth - 25), minHeight: 370 },
+    { title: 'Hoy', notes: dueToday, size: 165, minHeight: 250 },
+    { title: 'Hecho', notes: done, size: 165, minHeight: 250 },
+  ];
+  return <View style={{ flexDirection: 'row', gap: 14 * zoom, paddingBottom: 8 }}>
+    {groups.map(group => (
+      <View key={group.title} style={{ alignItems: 'center' }}>
+        <View style={{
+          borderRadius: 19, paddingHorizontal: 24 * zoom, paddingVertical: 8 * zoom,
+          marginBottom: 9 * zoom, backgroundColor: dark ? '#315951' : '#DAECE6',
+        }}>
+          <Text style={{ color: dark ? '#D1EEE8' : TEAL, fontSize: 13 * zoom, fontWeight: '800' }}>
+            {group.title} · {group.notes.length}
+          </Text>
+        </View>
+        <BoardCanvas
+          tasks={group.notes} mode={mode} zoom={zoom} baseWidth={group.size}
+          minHeight={group.minHeight} dark={dark}
+          onOpenTask={onOpenTask} onMoveNote={onMoveNote}
+        />
+      </View>
+    ))}
+  </View>;
 }
 
 export default function FolderPostitBoard({
@@ -267,7 +310,7 @@ export default function FolderPostitBoard({
               {own.length ? (
                 <View style={{ marginBottom: 20 }}>
                   <Text style={[styles.sectionTitle, { color: fg }]}>🗒️ Notas de {folder.nombre}</Text>
-                  <BoardCanvas
+                  <TaskZones
                     tasks={own} mode={viewMode} zoom={zoom} baseWidth={baseWidth - 20}
                     dark={dark} onOpenTask={onOpenTask} onMoveNote={onMoveNote}
                   />
@@ -312,7 +355,7 @@ export default function FolderPostitBoard({
               </View>
             </>
           ) : (
-            <BoardCanvas
+            <TaskZones
               tasks={own} mode={viewMode} zoom={zoom} baseWidth={baseWidth - 20}
               dark={dark} onOpenTask={onOpenTask} onMoveNote={onMoveNote}
             />
