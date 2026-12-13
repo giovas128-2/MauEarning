@@ -598,12 +598,44 @@ export default function MauEarningDashboard(){
         },editing?'Pendiente actualizado.':'Pendiente guardado.',()=>editing?setPage('taskDetail'):taskFolder?openFolder(taskFolder):back())}/></View></View>
       </View>;
     }
-    if(page==='taskDetail') return <View><Heading title="Detalle" back={back}/>{currentTask?<><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
+    if(page==='taskDetail') return <View><Heading title="Post-it" back={backFromTask}/>{currentTask?<><View style={{alignItems:'center',paddingTop:18,paddingBottom:24}}>
+      <View style={{backgroundColor:currentTask.nota_color??NOTE_COLORS[0],width:'88%',minHeight:currentTask.nota_tamano==='grande'?300:currentTask.nota_tamano==='pequena'?185:245,padding:22,borderRadius:2,elevation:5,
+        transform:[{rotate:String(currentTask.nota_rotacion??0)+'deg'}]}}>
+        <Text style={{color:'#53645F',fontSize:12}}>{currentTask.tipo==='alarma'?'⏰ Alarma':currentTask.tipo==='recordatorio'?'🔔 Recordatorio':'☑ Tarea'}{currentTask.nota_favorita?'   ★':''}</Text>
+        <Text style={{color:C.ink,fontSize:24,fontWeight:'700',lineHeight:33,marginTop:19}}>{currentTask.titulo}</Text>
+        {currentTask.descripcion?<Text style={{fontSize:14,color:'#465653',marginTop:14}}>{currentTask.descripcion}</Text>:null}
+        <View style={{flex:1}}/>
+        <Text style={{fontSize:12,color:'#53645F',marginTop:20}}>📅 {fmt(currentTask.fecha)}   ⏰ {currentTask.hora}</Text>
+      </View>
+    </View><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
       {currentTask.descripcion?<Text style={ui.mutedText}>{currentTask.descripcion}</Text>:null}
       <View style={ui.separator}/><Text style={ui.detailRow}>◷  Hora                       {currentTask.hora}</Text><Text style={ui.detailRow}>▦  Fecha                      {fmt(currentTask.fecha)}</Text><Text style={ui.detailRow}>▱  Carpeta                    {folders.find(f=>f.id_carpeta===currentTask.id_carpeta)?.nombre??'Sin carpeta'}</Text><Text style={ui.detailRow}>Estado                       {currentTask.estado}</Text><Text style={ui.caption}>Creado: {new Date(currentTask.fecha_creacion).toLocaleString()}</Text></View>
+      <View style={ui.panel}>
+        <Text style={[ui.taskTitle,{marginBottom:11}]}>Personalizar Post-it</Text>
+        <Text style={ui.label}>Color</Text>
+        <View style={{flexDirection:'row',gap:8,flexWrap:'wrap',marginBottom:15}}>
+          {NOTE_COLORS.map(color=><Pressable key={color} accessibilityRole="button"
+            accessibilityLabel={'Cambiar color '+color}
+            onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_color:color}),'Color actualizado.')}
+            style={{backgroundColor:color,width:36,height:36,borderRadius:4,borderWidth:currentTask.nota_color===color?3:1,borderColor:currentTask.nota_color===color?C.teal:'#B6C7C2'}}/>)}
+        </View>
+        <Text style={ui.label}>Tamaño</Text>
+        <View style={ui.choiceRow}>
+          {(['pequena','mediana','grande'] as const).map(size=><Pressable key={size} onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_tamano:size}),'Tamaño guardado.')}
+            style={[ui.choice,(currentTask.nota_tamano??'mediana')===size&&ui.selectedChoice]}>
+            <Text style={ui.choiceText}>{size==='pequena'?'Pequeña':size==='mediana'?'Mediana':'Grande'}</Text>
+          </Pressable>)}
+        </View>
+        <View style={ui.twoCol}>
+          <View style={{flex:1}}><Button label="↶ Rotar" small secondary onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_rotacion:Math.max(-30,(currentTask.nota_rotacion??0)-15)}),'Nota rotada.')}/></View>
+          <View style={{flex:1}}><Button label="↷ Rotar" small secondary onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_rotacion:Math.min(30,(currentTask.nota_rotacion??0)+15)}),'Nota rotada.')}/></View>
+        </View>
+        <Button small secondary label={currentTask.nota_favorita?'★ Quitar de favoritos':'☆ Marcar favorita'}
+          onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_favorita:!currentTask.nota_favorita}),'Favoritos actualizados.')}/>
+      </View>
       <Button label="✎ Editar pendiente" secondary onPress={()=>openTaskEdit(currentTask)}/>
-      {currentTask.estado==='pendiente'?<Button label="Completar" disabled={busy} onPress={()=>void run(()=>finishTask(currentTask),'Pendiente completado.',back)}/>:null}
-      <Button label="♧ Mover a papelera" secondary disabled={busy} onPress={()=>Alert.alert('Mover a papelera','¿Quieres eliminar este pendiente?', [{text:'Cancelar',style:'cancel'},{text:'Mover',style:'destructive',onPress:()=>void run(()=>moveTaskToTrash(currentTask),'Pendiente enviado a papelera.',back)}])}/></>:<Text>No se encontró el pendiente.</Text>}</View>;
+      {currentTask.estado==='pendiente'?<Button label="Completar" disabled={busy} onPress={()=>void run(()=>finishTask(currentTask),'Pendiente completado.',backFromTask)}/>:null}
+      <Button label="♧ Mover a papelera" secondary disabled={busy} onPress={()=>Alert.alert('Mover a papelera','¿Quieres eliminar este pendiente?', [{text:'Cancelar',style:'cancel'},{text:'Mover',style:'destructive',onPress:()=>void run(()=>moveTaskToTrash(currentTask),'Pendiente enviado a papelera.',backFromTask)}])}/></>:<Text>No se encontró el pendiente.</Text>}</View>;
     if(page==='folderForm') return <View>
       <Heading title={folderParent?'Agregar subcarpeta':'Agregar carpeta'} back={back}/>
       <View style={ui.panel}><Field label="Nombre de la carpeta" value={folderName} onChange={setFolderName} placeholder="Nombre de la carpeta"/></View>
