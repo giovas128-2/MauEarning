@@ -48,6 +48,8 @@ function Sticky({
   const [position, setPosition] = useState({ x, y });
   const positionRef = useRef({ x, y });
   const gestureStart = useRef({ x, y });
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
   useEffect(() => {
     positionRef.current = { x, y };
     setPosition({ x, y });
@@ -69,12 +71,12 @@ function Sticky({
       setPosition(next);
     },
     onPanResponderRelease: () => {
-      if (canDrag) onMove(Math.round(positionRef.current.x), Math.round(positionRef.current.y));
+      if (canDrag) onMoveRef.current(Math.round(positionRef.current.x), Math.round(positionRef.current.y));
     },
     onPanResponderTerminate: () => {
       setPosition(positionRef.current);
     },
-  }), [canDrag, height, maxX, maxY, onMove, width, zoom]);
+  }), [canDrag, height, maxX, maxY, width, zoom]);
 
   return (
     <View
