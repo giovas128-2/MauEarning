@@ -44,36 +44,59 @@ function Note({
   const w = BASE_NOTE_W * size, h = BASE_NOTE_H * size;
   const rot = isNum(item.nota_rotacion) ? clamp(item.nota_rotacion,-30,30) : (index%3-1)*2;
   const [pos,setPos] = useState({x,y});
-  const position = useRef({x,y});
-  const start = useRef({x,y});
-  const moveRef = useRef(move);
-  moveRef.current = move;
+  const position=useRef({x,y});
+  const start=useRef({x,y});
+  const moved=useRef(false);
+  const moveRef=useRef(move); moveRef.current=move;
+  const openRef=useRef(open); openRef.current=open;
   useEffect(()=>{
     setPos({x,y});
-    position.current = {x,y};
+    position.current={x,y};
   },[x,y,item.id_pendiente]);
 
-  const drag = useMemo(()=>PanResponder.create({
-    onStartShouldSetPanResponder:()=>false,
-    onMoveShouldSetPanResponder:(_,g)=>canMove && g.numberActiveTouches === 1 && Math.abs(g.dx)+Math.abs(g.dy)>11,
-    onMoveShouldSetPanResponderCapture:(_,g)=>canMove && g.numberActiveTouches === 1 && Math.abs(g.dx)+Math.abs(g.dy)>11,
-    onPanResponderGrant:()=>{ start.current={...position.current}; },
-    onPanResponderMove:(_,g)=>{
-      if(g.numberActiveTouches!==1)return;
-      const next={
-        x:clamp(start.current.x+g.dx/zoom,8,Math.max(8,areaW-w-8)),
-        y:clamp(start.current.y+g.dy/zoom,12,Math.max(12,areaH-h-8)),
-      };
-      setPos(next); position.current=next;
+  // Se toma el gesto desde el primer contacto. Si no hay desplazamiento,
+  // se abre la nota; si se arrastra, se guarda su posición al soltar.
+  // El gesto se cede al tablero cuando aparece un segundo dedo para hacer zoom.
+  const drag=useMemo(()=>PanResponder.create({
+    onStartShouldSetPanResponder:(event)=>event.nativeEvent.touches.length===1,
+    onMoveShouldSetPanResponder:(_,gesture)=>gesture.numberActiveTouches===1,
+    onPanResponderGrant:()=>{
+      start.current={...position.current};
+      moved.current=false;
     },
-    onPanResponderRelease:()=>moveRef.current(Math.round(position.current.x),Math.round(position.current.y)),
+    onPanResponderMove:(_,gesture)=>{
+      if(gesture.numberActiveTouches!==1 || !canMove)return;
+      if(Math.abs(gesture.dx)+Math.abs(gesture.dy)<6)return;
+      moved.current=true;
+      const next={
+        x:clamp(start.current.x+gesture.dx/zoom,8,Math.max(8,areaW-w-8)),
+        y:clamp(start.current.y+gesture.dy/zoom,12,Math.max(12,areaH-h-8)),
+      };
+      position.current=next;
+      setPos(next);
+    },
+    onPanResponderTerminationRequest:(_,gesture)=>gesture.numberActiveTouches>1,
+    onPanResponderRelease:(_,gesture)=>{
+      if(moved.current && canMove){
+        moveRef.current(Math.round(position.current.x),Math.round(position.current.y));
+      }else if(Math.abs(gesture.dx)+Math.abs(gesture.dy)<12){
+        openRef.current();
+      }
+      moved.current=false;
+    },
+    onPanResponderTerminate:()=>{
+      moved.current=false;
+      position.current={...start.current};
+      setPos(start.current);
+    },
   }),[canMove,zoom,areaW,areaH,w,h]);
 
-  return <View {...(canMove?drag.panHandlers:{})}
+  return <View {...drag.panHandlers} accessible accessibilityRole="button"
+    accessibilityLabel={(canMove?'Arrastrar o abrir ':'Abrir ')+item.titulo}
+    onAccessibilityTap={()=>openRef.current()}
     style={{position:'absolute',left:pos.x*zoom,top:pos.y*zoom,
       width:w*zoom,height:h*zoom,elevation:4,transform:[{rotate:rot+'deg'}]}}>
-    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={'Abrir '+item.titulo}
-      style={[styles.note,{backgroundColor:colorOf(item,index),padding:12*zoom}]}>
+    <View style={[styles.note,{backgroundColor:colorOf(item,index),padding:12*zoom}]}>
       <Text style={{color:'#476059',fontSize:12*zoom}}>
         {item.tipo==='alarma'?'⏰':item.tipo==='recordatorio'?'🔔':'☑'}{item.nota_favorita?' ★':''}
       </Text>
@@ -83,7 +106,7 @@ function Note({
       <Text style={{fontSize:10*zoom,color:'#536760'}}>
         {item.estado==='completado'?'✓ Hecho · ':''}{item.fecha} {item.hora}
       </Text>
-    </Pressable>
+    </View>
   </View>;
 }
 
@@ -138,31 +161,53 @@ function Group({
   const [pos,setPos]=useState({x,y});
   const current=useRef({x,y});
   const start=useRef({x,y});
+  const moved=useRef(false);
   const saveRef=useRef(moveFolder); saveRef.current=moveFolder;
+  const selectRef=useRef(select); selectRef.current=select;
   useEffect(()=>{setPos({x,y});current.current={x,y};},[x,y,f.id_carpeta]);
+  // El grupo se mueve SOLAMENTE desde su encabezado grande.
+  // Antes, el contenedor completo capturaba el gesto y bloqueaba las notas.
   const drag=useMemo(()=>PanResponder.create({
-    onStartShouldSetPanResponder:()=>false,
-    onMoveShouldSetPanResponder:(_,g)=>g.numberActiveTouches===1 && Math.abs(g.dx)+Math.abs(g.dy)>10,
-    onPanResponderGrant:()=>{start.current={...current.current};},
-    onPanResponderMove:(_,g)=>{
-      if(g.numberActiveTouches!==1)return;
-      const next={x:clamp(start.current.x+g.dx/zoom,12,950),
-        y:clamp(start.current.y+g.dy/zoom,52,3700)};
-      setPos(next); current.current=next;
+    onStartShouldSetPanResponder:(event)=>event.nativeEvent.touches.length===1,
+    onMoveShouldSetPanResponder:(_,gesture)=>gesture.numberActiveTouches===1,
+    onPanResponderGrant:()=>{
+      start.current={...current.current};
+      moved.current=false;
     },
-    onPanResponderRelease:()=>saveRef.current(Math.round(current.current.x),Math.round(current.current.y)),
+    onPanResponderMove:(_,gesture)=>{
+      if(gesture.numberActiveTouches!==1)return;
+      if(Math.abs(gesture.dx)+Math.abs(gesture.dy)<6)return;
+      moved.current=true;
+      const next={x:clamp(start.current.x+gesture.dx/zoom,12,950),
+        y:clamp(start.current.y+gesture.dy/zoom,52,3700)};
+      current.current=next;setPos(next);
+    },
+    onPanResponderTerminationRequest:(_,gesture)=>gesture.numberActiveTouches>1,
+    onPanResponderRelease:(_,gesture)=>{
+      if(moved.current)saveRef.current(Math.round(current.current.x),Math.round(current.current.y));
+      else if(Math.abs(gesture.dx)+Math.abs(gesture.dy)<12)selectRef.current();
+      moved.current=false;
+    },
+    onPanResponderTerminate:()=>{
+      moved.current=false;current.current={...start.current};setPos(start.current);
+    },
   }),[zoom]);
 
-  const hcolor=dark?'#DBF2ED':C.ink;
   const highlight=selected?C.teal:dark?'#657C74':'#B9C9C4';
   return <View style={{position:'absolute',left:pos.x*zoom,top:pos.y*zoom,
     width:width*zoom,height:height*zoom,zIndex:selected?5:1}}>
-    <Pressable onPress={select} style={{position:'absolute',top:-33*zoom,alignSelf:'center',
-      backgroundColor:selected?C.teal:dark?'#465953':'#82908B',borderRadius:25*zoom,
-      paddingHorizontal:22*zoom,paddingVertical:7*zoom,zIndex:3}}>
-      <Text style={{fontWeight:'700',fontSize:15*zoom,color:'#FFFFFF'}}>{f.icono} {f.nombre}</Text>
-    </Pressable>
-    <View {...drag.panHandlers} style={{position:'absolute',top:0,left:0,right:0,bottom:0,
+    <View {...drag.panHandlers} accessible accessibilityRole="button"
+      accessibilityLabel={'Arrastrar cuadro '+f.nombre+'. Toca para seleccionar.'}
+      onAccessibilityTap={()=>selectRef.current()}
+      style={{position:'absolute',top:-48,left:5,minWidth:170,
+        height:47,alignSelf:'flex-start',flexDirection:'row',alignItems:'center',justifyContent:'center',
+        backgroundColor:selected?C.teal:dark?'#405850':'#667C76',borderRadius:25,
+        paddingHorizontal:16,zIndex:15,elevation:7}}>
+      <Text numberOfLines={1} style={{fontWeight:'800',fontSize:14,color:'#FFFFFF'}}>
+        ⠿  {f.icono} {f.nombre}
+      </Text>
+    </View>
+    <View style={{position:'absolute',top:0,left:0,right:0,bottom:0,
       borderWidth:selected?2:1.5,borderColor:highlight,borderRadius:4,
       backgroundColor:dark?'#1B2221':'#FDFEFE'}}>
       <Pressable onPress={select} style={{height:28*zoom,justifyContent:'center',alignItems:'flex-end',paddingRight:12*zoom}}>
@@ -175,16 +220,16 @@ function Group({
     </View>
     {selected?<><Corner x={0} y={0} zoom={zoom}/><Corner x={width} y={0} zoom={zoom}/>
       <Corner x={0} y={height} zoom={zoom}/><Corner x={width} y={height} zoom={zoom}/>
-      <View style={{position:'absolute',top:-80*zoom,left:0,flexDirection:'row',backgroundColor:'#233B37',
-        borderRadius:10*zoom,elevation:7,zIndex:20,padding:3*zoom,gap:4*zoom}}>
-        {!info.parent?<Pressable onPress={openFolder} style={{padding:9*zoom}}>
-          <Text style={{color:'white',fontSize:13*zoom}}>↳ Abrir</Text>
+      <View style={{position:'absolute',top:7*zoom,left:7*zoom,flexDirection:'row',backgroundColor:'#233B37',
+        borderRadius:10,elevation:7,zIndex:20,padding:3,gap:4}}>
+        {!info.parent?<Pressable onPress={openFolder} style={{paddingHorizontal:9,paddingVertical:12}}>
+          <Text style={{color:'white',fontSize:13}}>↳ Abrir</Text>
         </Pressable>:null}
         <Pressable onPress={changeMode} style={{padding:9*zoom}}>
-          <Text style={{color:'white',fontSize:13*zoom}}>{modeOf(f)==='disperso'?'▦ Ordenar':'✦ Dispersar'}</Text>
+          <Text style={{color:'white',fontSize:13}}>{modeOf(f)==='disperso'?'▦ Ordenar':'✦ Dispersar'}</Text>
         </Pressable>
         {!info.parent?<Pressable onPress={deleteFolder} style={{padding:9*zoom}}>
-          <Text style={{color:'#FFC5BB',fontSize:13*zoom}}>♧</Text>
+          <Text style={{color:'#FFC5BB',fontSize:13}}>♧</Text>
         </Pressable>:null}
       </View>
       </>:null}
@@ -201,13 +246,13 @@ export default function FolderPostitBoard({
   const directNotes=tasks.filter(t=>!t.eliminado && t.id_carpeta===folder.id_carpeta);
   const multiple=childFolders.length>0;
   const mode=modeOf(folder);
-  const [scale,setScale]=useState(()=>clamp((deviceWidth-55)/(multiple?1050:880),.42,1));
+  const [scale,setScale]=useState(()=>clamp((deviceWidth-55)/(multiple?580:580),.58,1));
   const [selection,setSelection]=useState<string|null>(null);
   const [pinching,setPinching]=useState(false);
   const origin=useRef<{distance:number;scale:number}|null>(null);
   const xscroll=useRef<ScrollViewInstance|null>(null);
   const yscroll=useRef<ScrollViewInstance|null>(null);
-  const adjust=(v:number)=>setScale(clamp(Math.round(v*100)/100,.35,2.5));
+  const adjust=(v:number)=>setScale(clamp(Math.round(v*100)/100,.45,2.5));
   const distance=(points:readonly Touch[])=>points.length>1?
     Math.hypot(points[0].pageX-points[1].pageX,points[0].pageY-points[1].pageY):0;
   function touchStart(points:readonly Touch[]) {
@@ -289,7 +334,7 @@ export default function FolderPostitBoard({
         </View>
       </View>
       <Text style={{fontSize:11,color:dark?'#97B7AE':'#5A8177',marginTop:6}}>
-        {multiple?'Toca el título de un cuadro para seleccionarlo y moverlo.':'Arrastra los Post-its cuando el modo libre esté activo.'} Pellizca con dos dedos para hacer zoom.
+        {multiple?'Arrastra desde ⠿ en el encabezado para mover una carpeta. Toca el encabezado para seleccionarla.':'Arrastra directamente una nota con un dedo; tócala sin mover para abrirla.'} Usa dos dedos para hacer zoom.
       </Text>
     </View>
     <ScrollView ref={yscroll} style={{flex:1,backgroundColor:baseBg}}
@@ -305,7 +350,7 @@ export default function FolderPostitBoard({
       borderTopWidth:1,borderColor:dark?'#34534B':'#DFECE7',backgroundColor:dark?'#111817':'#F5FAF8'}}>
       <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#BDD8D0',borderRadius:20,overflow:'hidden'}}>
         <Pressable onPress={()=>adjust(scale-.15)} accessibilityLabel="Alejar lienzo" style={styles.zoom}><Text style={[styles.zoomText,{color:fg}]}>−</Text></Pressable>
-        <Pressable onPress={()=>{adjust(clamp((deviceWidth-55)/(multiple?1050:880),.42,1)); xscroll.current?.scrollTo({x:0});yscroll.current?.scrollTo({y:0});}}>
+        <Pressable onPress={()=>{adjust(clamp((deviceWidth-55)/580,.58,1)); xscroll.current?.scrollTo({x:0});yscroll.current?.scrollTo({y:0});}}>
           <Text style={{color:fg,fontSize:12,fontWeight:'700',minWidth:42,textAlign:'center'}}>{Math.round(scale*100)}%</Text>
         </Pressable>
         <Pressable onPress={()=>adjust(scale+.15)} accessibilityLabel="Acercar lienzo" style={styles.zoom}><Text style={[styles.zoomText,{color:fg}]}>+</Text></Pressable>
