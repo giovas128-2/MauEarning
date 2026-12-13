@@ -13,9 +13,11 @@ import { auth } from '@/config/firebase';
 import { guardarPerfil } from '@/services/mauearningProfile';
 import { askExactAlarmPermission, clearLocalRemindersOnSignOut, testNotificationInOneMinute } from '@/services/localReminders';
 import { Carpeta, Configuracion, Papelera, Pendiente } from '@/types/firestore';
+import FolderPostitBoard, { type FolderViewMode } from './FolderPostitBoard';
 import {
   finishTask, getReminderWarning, getSyncStatus, loadWorkspace, localDate, localTime, moveFolderToTrash,
   moveTaskToTrash, restoreTrash, saveFolder, saveSettings, saveTask, syncPending, updateTask,
+  updateFolderView, updateTaskAppearance,
 } from '@/services/mauearningApp';
 
 const NightContext = React.createContext(false);
@@ -89,6 +91,7 @@ function parseOneShotTask(input:string): { title:string; date:string|null; time:
 
 const ICONS = ['📁','💼','🏠','⭐','🎯','📚','🔔','⚖️','🎵','💊','✈️','🎨'];
 const COLORS = ['#63BDB5','#15656F','#858585','#282828','#7E9D8D','#C17F76','#8978B9','#D5A450','#648FB1'];
+const NOTE_COLORS = ['#B6E6DD','#F9EAA0','#F2C8DC','#BBD8F5','#DDD2F7','#F2F2E9'];
 const fmt = (date: string) => date.split('-').reverse().join('/');
 const labelDate = (s: string) => s ? fmt(s) : '';
 
@@ -163,9 +166,12 @@ export default function MauEarningDashboard(){
   const [taskType,setTaskType] = useState<Pendiente['tipo']>('tarea');
   const [taskDate,setTaskDate] = useState(localDate());
   const [taskTime,setTaskTime] = useState(localTime());
+  const [taskNoteColor,setTaskNoteColor] = useState(NOTE_COLORS[0]);
+  const [taskReturnFolder,setTaskReturnFolder] = useState<string|null>(null);
   const [folderName,setFolderName] = useState('');
   const [folderIcon,setFolderIcon] = useState('📁');
   const [folderColor,setFolderColor] = useState(C.aqua);
+  const [folderView,setFolderView] = useState<FolderViewMode>('disperso');
   const [historyFilter,setHistoryFilter] = useState<'todos'|'pendientes'|'hoy'|'mañana'|'completados'>('todos');
   const [historySearch,setHistorySearch] = useState('');
   const [foldersSearch,setFoldersSearch] = useState('');
@@ -311,13 +317,13 @@ export default function MauEarningDashboard(){
   }
   function openTaskForm(folderId:string|null=null, initial=''){
     setTaskFolder(folderId);setTaskTitle(initial);setTaskDescription('');setTaskType('tarea');
-    setTaskDate(localDate());setTaskTime(localTime());setPage('taskForm');
+    setTaskDate(localDate());setTaskTime(localTime());setTaskNoteColor(NOTE_COLORS[0]);setPage('taskForm');
   }
-  function openFolderForm(parent:string|null=null){setFolderParent(parent);setFolderName('');setFolderIcon('📁');setFolderColor(C.aqua);setLocationPicker(false);setCustomIconInput(false);setPage('folderForm');}
+  function openFolderForm(parent:string|null=null){setFolderParent(parent);setFolderName('');setFolderIcon('📁');setFolderColor(C.aqua);setFolderView('disperso');setLocationPicker(false);setCustomIconInput(false);setPage('folderForm');}
   function openTaskEdit(task:Pendiente) {
     setSelectedTask(task.id_pendiente);
     setTaskTitle(task.titulo);setTaskDescription(task.descripcion);setTaskType(task.tipo);
-    setTaskDate(task.fecha);setTaskTime(task.hora);setTaskFolder(task.id_carpeta);
+    setTaskDate(task.fecha);setTaskTime(task.hora);setTaskFolder(task.id_carpeta);setTaskNoteColor(task.nota_color??NOTE_COLORS[0]);
     setPage('taskEdit');
   }
   function folderPath(id:string|null) {
@@ -337,7 +343,8 @@ export default function MauEarningDashboard(){
     setTaskTime(`${String(hour).padStart(2,'0')}:${match[2]}`);
   }
   function openFolder(id:string){setSelectedFolder(id);setFolderTasksSearch('');setFolderDeleteConfirm(false);setPage('folderDetail');}
-  function openTask(id:string){setSelectedTask(id);setPage('taskDetail');}
+  function openTask(id:string){setSelectedTask(id);setTaskReturnFolder(page==='folderDetail'?selectedFolder:null);setPage('taskDetail');}
+  function backFromTask(){if(taskReturnFolder){openFolder(taskReturnFolder);}else{back();}}
   // Mauricio alterna: hablar -> esperar a que termine la voz -> escuchar -> siguiente paso.
   function cancelSpeech() {
     speechTurnRef.current += 1;
@@ -387,7 +394,7 @@ export default function MauEarningDashboard(){
   }
   function openVoice() {
     cancelSpeech();stopListening(true);
-    setTab('mauricio');setPage('voice');voiceStepRef.current='task';setVoiceStep('task');
+    setTab('mauricio');setPage('voice');voiceStepRef.current='task';setVoiceStep('task');setTaskNoteColor(NOTE_COLORS[0]);
     setVoiceText('');lastTranscriptRef.current='';setVoiceEditing(textMode);setVoiceError('');setBanner('');
     setOneShotCaptured(false);
     setGuideVisible(!skipGuide && !talkContinuous);
@@ -575,10 +582,10 @@ export default function MauEarningDashboard(){
         </View>
         <View style={ui.twoCol}><View style={{flex:1}}><Button secondary label="Cancelar" onPress={editing?()=>setPage('taskDetail'):back}/></View>
         <View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(async()=>{
-          const changes={title:taskTitle,description:taskDescription,type:taskType,date:taskDate,time:taskTime,folderId:taskFolder};
+          const changes={title:taskTitle,description:taskDescription,type:taskType,date:taskDate,time:taskTime,folderId:taskFolder,noteColor:taskNoteColor};
           if(editing){if(!currentTask)throw new Error('No se encontró el pendiente para editar.');return updateTask(currentTask,changes);}
           return saveTask(changes);
-        },editing?'Pendiente actualizado.':'Pendiente guardado.',back)}/></View></View>
+        },editing?'Pendiente actualizado.':'Pendiente guardado.',()=>editing?setPage('taskDetail'):taskFolder?openFolder(taskFolder):back())}/></View></View>
       </View>;
     }
     if(page==='taskDetail') return <View><Heading title="Detalle" back={back}/>{currentTask?<><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
@@ -604,7 +611,7 @@ export default function MauEarningDashboard(){
         {locationPicker?<View style={[ui.choiceWrap,{marginTop:12}]}><Pressable onPress={()=>{setFolderParent(null);setLocationPicker(false);}} style={[ui.chip,folderParent===null&&ui.chipActive]}><Text style={ui.chipText}>Mis carpetas (raíz)</Text></Pressable>
           {visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>{setFolderParent(f.id_carpeta);setLocationPicker(false);}} style={[ui.chip,folderParent===f.id_carpeta&&ui.chipActive]}><Text style={ui.chipText}>{f.icono} {folderPath(f.id_carpeta)}</Text></Pressable>)}</View>:null}
       </View>
-      <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
+      <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent,vista:folderView}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
     </View>;
     if(page==='folderDetail') return <View><Heading title="Carpetas" back={back} right={<Pressable onPress={()=>setFolderDeleteConfirm(!folderDeleteConfirm)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
       {currentFolder?<><View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33'}]}><Text style={{fontSize:36}}>{currentFolder.icono}</Text><View><Text style={ui.detailTitle}>{currentFolder.nombre}</Text><Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes</Text></View></View>
