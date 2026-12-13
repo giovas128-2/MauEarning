@@ -20,3 +20,5 @@ jobs:
         run: npm ci
       - name: Validar tipos
         run: npx tsc --noEmit
+      - name: Validar compilación web
+        run: npx expo export --platform web --output-dir dist-ci
