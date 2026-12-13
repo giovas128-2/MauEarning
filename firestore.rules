@@ -82,12 +82,12 @@ service cloud.firestore {
     match /PENDIENTES/{taskId} {
       allow read: if sameOwner();
       allow create: if newOwner()
-        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion'])
+        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion','nota_color','nota_tamano','nota_rotacion','nota_x','nota_y','nota_favorita'])
         && immutableId('id_pendiente', taskId)
         && validFolder(request.resource.data.id_carpeta);
       allow update: if sameOwner() && newOwner()
         && unchangedIdentity('id_pendiente', taskId)
-        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion'])
+        && keysOnly(['id_pendiente','id_usuario','id_carpeta','titulo','descripcion','tipo','fecha','hora','estado','fecha_creacion','fecha_completado','eliminado','lote_eliminacion','nota_color','nota_tamano','nota_rotacion','nota_x','nota_y','nota_favorita'])
         && validFolder(request.resource.data.id_carpeta);
       allow delete: if false;
     }
