@@ -4,14 +4,14 @@
  * y no cambia su fecha ni su alarma.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Pendiente } from '@/types/firestore';
 const colors = ['#B6E6DD','#F9EAA0','#F2C8DC','#BBD8F5','#DDD2F7','#F2F2E9'];
 type Props = { notes:Pendiente[]; selectedId:string; onSelect:(id:string)=>void; dark?:boolean };
 export default function PostitCarousel({notes,selectedId,onSelect,dark=false}:Props) {
   const {width:deviceWidth}=useWindowDimensions();
   const [pageWidth,setPageWidth]=useState(280);
-  const scroll=useRef<ScrollView|null>(null);
+  const scroll=useRef<ScrollViewInstance|null>(null);
   const selectedIndex=Math.max(0,notes.findIndex(n=>n.id_pendiente===selectedId));
   useEffect(()=>{
     if(pageWidth>0&&notes.length)scroll.current?.scrollTo({x:selectedIndex*pageWidth,animated:false});
