@@ -1,16 +1,15 @@
 /**
- * MauEarning · Tablero de Post-its dentro de carpetas.
- * Las coordenadas se guardan en unidades lógicas: no cambian al hacer zoom.
- * La pantalla Home permanece en MauEarningDashboard.tsx, sin alteraciones.
+ * Lienzo interactivo de MauEarning, inspirado en el comportamiento del video
+ * de referencia: un solo tablero, zoom global, agrupaciones movibles y notas.
+ *
+ * Este archivo SOLO modifica el interior de Carpetas; Home es independiente.
+ * Coordenadas lógicas: mover y escalar no alteran las posiciones persistidas.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
-} from 'react-native';
+import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Carpeta, Pendiente } from '@/types/firestore';
 
 export type FolderViewMode = 'disperso' | 'ordenado';
-
 type Props = {
   folder: Carpeta;
   folders: Carpeta[];
@@ -19,362 +18,310 @@ type Props = {
   onOpenFolder: (id: string) => void;
   onOpenTask: (id: string) => void;
   onMoveNote: (id: string, x: number, y: number) => void;
+  onMoveFolder: (id: string, x: number, y: number) => void;
   onChangeView: (mode: FolderViewMode) => void;
+  onChangeFolderView: (id: string, mode: FolderViewMode) => void;
+  onDeleteFolder: (id: string) => void;
+  onNewNote: () => void;
+  onNewFolder: () => void;
 };
+const C = { teal:'#15656F', aqua:'#63BDB5', bg:'#EEF2F0', ink:'#252C29', border:'#AFC4BF' };
+const COLORS = ['#B6E6DD','#F9EAA0','#F2C8DC','#BBD8F5','#DDD2F7','#F2F2E9'];
+const BASE_NOTE_W = 142, BASE_NOTE_H = 145, GROUP_W = 405;
+const clamp = (n:number,min:number,max:number) => Math.max(min,Math.min(n,max));
+const isNum = (n:unknown):n is number => typeof n === 'number' && Number.isFinite(n);
+const modeOf = (folder:Carpeta):FolderViewMode => folder.vista === 'ordenado' ? 'ordenado' : 'disperso';
+const colorOf = (t:Pendiente,i:number) => t.nota_color || COLORS[i%COLORS.length];
+type Touch = {pageX:number;pageY:number};
 
-const INK = '#282828';
-const TEAL = '#15656F';
-const AQUA = '#63BDB5';
-const PAPER = ['#B6E6DD', '#F9EAA0', '#F2C8DC', '#BBD8F5', '#DDD2F7', '#F2F2E9'];
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const noteColor = (task: Pendiente, index: number) => task.nota_color || PAPER[index % PAPER.length];
-
-function Sticky({
-  task, index, x, y, width, zoom, canDrag, maxX, maxY, onOpen, onMove,
+function Note({
+  item, index, x, y, zoom, canMove, areaW, areaH, open, move,
 }: {
-  task: Pendiente;
-  index: number;
-  x: number;
-  y: number;
-  width: number;
-  zoom: number;
-  canDrag: boolean;
-  maxX: number;
-  maxY: number;
-  onOpen: () => void;
-  onMove: (x: number, y: number) => void;
+  item:Pendiente; index:number; x:number; y:number; zoom:number;
+  canMove:boolean; areaW:number; areaH:number; open:()=>void; move:(x:number,y:number)=>void;
 }) {
-  const [position, setPosition] = useState({ x, y });
-  const positionRef = useRef({ x, y });
-  const gestureStart = useRef({ x, y });
-  const onMoveRef = useRef(onMove);
-  onMoveRef.current = onMove;
-  useEffect(() => {
-    positionRef.current = { x, y };
-    setPosition({ x, y });
-  }, [x, y, task.id_pendiente]);
+  const size = item.nota_tamano === 'grande' ? 1.2 : item.nota_tamano === 'pequena' ? .76 : 1;
+  const w = BASE_NOTE_W * size, h = BASE_NOTE_H * size;
+  const rot = isNum(item.nota_rotacion) ? clamp(item.nota_rotacion,-30,30) : (index%3-1)*2;
+  const [pos,setPos] = useState({x,y});
+  const position = useRef({x,y});
+  const start = useRef({x,y});
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  useEffect(()=>{
+    setPos({x,y});
+    position.current = {x,y};
+  },[x,y,item.id_pendiente]);
 
-  const height = task.nota_tamano === 'grande' ? 150 : task.nota_tamano === 'pequena' ? 104 : 130;
-  const rotation = finite(task.nota_rotacion) ? clamp(task.nota_rotacion, -30, 30) : 0;
-  const responder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_, g) => canDrag && g.numberActiveTouches === 1 && Math.abs(g.dx) + Math.abs(g.dy) > 9,
-    onPanResponderGrant: () => { gestureStart.current = { ...positionRef.current }; },
-    onPanResponderMove: (_, g) => {
-      if (g.numberActiveTouches > 1) return;
-      const next = {
-        x: clamp(gestureStart.current.x + g.dx / zoom, 8, Math.max(8, maxX - width)),
-        y: clamp(gestureStart.current.y + g.dy / zoom, 8, Math.max(8, maxY - height)),
+  const drag = useMemo(()=>PanResponder.create({
+    onStartShouldSetPanResponder:()=>false,
+    onMoveShouldSetPanResponder:(_,g)=>canMove && g.numberActiveTouches === 1 && Math.abs(g.dx)+Math.abs(g.dy)>11,
+    onMoveShouldSetPanResponderCapture:(_,g)=>canMove && g.numberActiveTouches === 1 && Math.abs(g.dx)+Math.abs(g.dy)>11,
+    onPanResponderGrant:()=>{ start.current={...position.current}; },
+    onPanResponderMove:(_,g)=>{
+      if(g.numberActiveTouches!==1)return;
+      const next={
+        x:clamp(start.current.x+g.dx/zoom,8,Math.max(8,areaW-w-8)),
+        y:clamp(start.current.y+g.dy/zoom,12,Math.max(12,areaH-h-8)),
       };
-      positionRef.current = next;
-      setPosition(next);
+      setPos(next); position.current=next;
     },
-    onPanResponderRelease: () => {
-      if (canDrag) onMoveRef.current(Math.round(positionRef.current.x), Math.round(positionRef.current.y));
-    },
-    onPanResponderTerminate: () => {
-      setPosition(positionRef.current);
-    },
-  }), [canDrag, height, maxX, maxY, width, zoom]);
+    onPanResponderRelease:()=>moveRef.current(Math.round(position.current.x),Math.round(position.current.y)),
+  }),[canMove,zoom,areaW,areaH,w,h]);
 
-  return (
-    <View
-      {...(canDrag ? responder.panHandlers : {})}
-      style={{
-        position: 'absolute', left: position.x * zoom, top: position.y * zoom,
-        width: width * zoom, height: height * zoom,
-        transform: [{ rotate: String(rotation) + 'deg' }],
-        elevation: 2, zIndex: canDrag ? 2 : 1,
-      }}
-    >
-      <Pressable
-        onPress={onOpen}
-        accessibilityRole="button"
-        accessibilityLabel={'Abrir nota ' + task.titulo}
-        style={[styles.note, { backgroundColor: noteColor(task, index), padding: 9 * zoom }]}
-      >
-        <Text style={{ fontSize: 10 * zoom, color: '#435955', marginBottom: 4 * zoom }}>
-          {task.tipo === 'alarma' ? '⏰' : task.tipo === 'recordatorio' ? '🔔' : '☑'}
-          {task.nota_favorita ? '  ★' : ''}
-          {task.estado === 'completado' ? '  ✓ Hecho' : ''}
-        </Text>
-        <Text
-          numberOfLines={4}
-          style={{ fontSize: (task.nota_tamano === 'grande' ? 17 : 14) * zoom, color: INK, fontWeight: '700', lineHeight: 19 * zoom }}
-        >
-          {task.titulo}
-        </Text>
-        <View style={{ flex: 1 }} />
-        <Text style={{ fontSize: 9 * zoom, color: '#475454' }}>{task.fecha} · {task.hora}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function SmallNote({ task, index, zoom }: { task: Pendiente; index: number; zoom: number }) {
-  return (
-    <View style={{
-      backgroundColor: noteColor(task, index), width: 105 * zoom, minHeight: 98 * zoom,
-      padding: 9 * zoom, borderRadius: 2, marginRight: 9 * zoom, marginBottom: 10 * zoom,
-      elevation: 2,
-    }}>
-      <Text style={{ color: INK, fontSize: 12 * zoom, lineHeight: 16 * zoom, fontWeight: '700' }} numberOfLines={4}>{task.titulo}</Text>
-      <View style={{ flex: 1 }} />
-      <Text style={{ color: '#455755', fontSize: 9 * zoom }}>
-        {task.tipo === 'alarma' ? '⏰' : task.tipo === 'recordatorio' ? '🔔' : '☑'} {task.hora}
+  return <View {...(canMove?drag.panHandlers:{})}
+    style={{position:'absolute',left:pos.x*zoom,top:pos.y*zoom,
+      width:w*zoom,height:h*zoom,elevation:4,transform:[{rotate:rot+'deg'}]}}>
+    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={'Abrir '+item.titulo}
+      style={[styles.note,{backgroundColor:colorOf(item,index),padding:12*zoom}]}>
+      <Text style={{color:'#476059',fontSize:12*zoom}}>
+        {item.tipo==='alarma'?'⏰':item.tipo==='recordatorio'?'🔔':'☑'}{item.nota_favorita?' ★':''}
       </Text>
-    </View>
-  );
+      <Text numberOfLines={4} style={{fontSize:18*zoom,lineHeight:23*zoom,color:C.ink,
+        fontWeight:'700',marginTop:8*zoom}}>{item.titulo}</Text>
+      <View style={{flex:1}}/>
+      <Text style={{fontSize:10*zoom,color:'#536760'}}>
+        {item.estado==='completado'?'✓ Hecho · ':''}{item.fecha} {item.hora}
+      </Text>
+    </Pressable>
+  </View>;
 }
 
-function BoardCanvas({
-  tasks, mode, zoom, baseWidth, onOpenTask, onMoveNote, dark, minHeight = 300,
+function noteDefault(i:number, areaW:number, ordered:boolean) {
+  const cols=Math.max(1,Math.floor((areaW-24)/176));
+  const col=i%cols,row=Math.floor(i/cols);
+  const jitterX=ordered?0:((i*37)%35)-16;
+  const jitterY=ordered?0:((i*19)%36)-14;
+  return {x:clamp(24+col*169+jitterX,8,Math.max(8,areaW-BASE_NOTE_W-8)),
+    y:clamp(32+row*180+jitterY,12,8000)};
+}
+function notesHeight(items:Pendiente[], areaW:number) {
+  const cols=Math.max(1,Math.floor((areaW-24)/176));
+  const rows=Math.ceil(items.length/cols);
+  const maxY=items.reduce((acc,t)=>Math.max(acc,isNum(t.nota_y)?t.nota_y:0),0);
+  return Math.max(310,rows*188+60,maxY+200);
+}
+function Notes({
+  tasks, mode, zoom, width, height, open, move,
 }: {
-  tasks: Pendiente[];
-  mode: FolderViewMode;
-  zoom: number;
-  baseWidth: number;
-  onOpenTask: (id: string) => void;
-  onMoveNote: (id: string, x: number, y: number) => void;
-  dark?: boolean;
-  minHeight?: number;
+  tasks:Pendiente[];mode:FolderViewMode;zoom:number;width:number;height:number;
+  open:(id:string)=>void;move:(id:string,x:number,y:number)=>void;
 }) {
-  const width = Math.max(baseWidth, 155);
-  const columns = width > 540 ? 3 : width > 285 ? 2 : 1;
-  const noteWidth = (width - 26 - 12 * (columns - 1)) / columns;
-  const maxSavedY = tasks.reduce((max, task) => Math.max(max, finite(task.nota_y) ? task.nota_y : 0), 0);
-  const height = Math.max(minHeight, Math.ceil(tasks.length / columns) * 165 + 36, maxSavedY + 185);
-  return (
-    <View style={{
-      width: width * zoom, height: height * zoom,
-      backgroundColor: dark ? '#202725' : '#FDFEFD',
-      borderRadius: 14, borderWidth: 1, borderColor: dark ? '#49625B' : '#C7DCD7',
-      overflow: 'hidden',
-    }}>
-      {tasks.map((task, index) => {
-        const col = index % columns;
-        const row = Math.floor(index / columns);
-        const fallbackX = 10 + col * (noteWidth + 12) + (mode === 'disperso' ? ((row + col) % 2) * 3 : 0);
-        const fallbackY = 16 + row * 164 + (mode === 'disperso' ? (col % 2) * 12 : 0);
-        const x = mode === 'disperso' && finite(task.nota_x) ? task.nota_x : fallbackX;
-        const y = mode === 'disperso' && finite(task.nota_y) ? task.nota_y : fallbackY;
-        return (
-          <Sticky
-            key={task.id_pendiente}
-            task={task} index={index}
-            x={x} y={y}
-            width={noteWidth} zoom={zoom}
-            maxX={width} maxY={height}
-            canDrag={mode === 'disperso'}
-            onOpen={() => onOpenTask(task.id_pendiente)}
-            onMove={(px, py) => onMoveNote(task.id_pendiente, px, py)}
-          />
-        );
-      })}
-      {!tasks.length ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <Text style={{ color: dark ? '#B6CAC3' : '#63857B', fontSize: 14 }}>Aquí aparecerán tus Post-its.</Text>
-        </View>
-      ) : null}
-    </View>
-  );
+  return <View style={{position:'relative',width:width*zoom,height:height*zoom}}>
+    {tasks.map((task,i)=>{
+      const fallback=noteDefault(i,width,mode==='ordenado');
+      const x=mode==='disperso'&&isNum(task.nota_x)?task.nota_x:fallback.x;
+      const y=mode==='disperso'&&isNum(task.nota_y)?task.nota_y:fallback.y;
+      return <Note key={task.id_pendiente} item={task} index={i}
+        x={x} y={y} zoom={zoom} canMove={mode==='disperso'}
+        areaW={width} areaH={height}
+        open={()=>open(task.id_pendiente)}
+        move={(px,py)=>move(task.id_pendiente,px,py)}/>;
+    })}
+  </View>;
 }
 
-function TaskZones({
-  tasks, mode, zoom, baseWidth, dark, onOpenTask, onMoveNote,
-}: {
-  tasks: Pendiente[];
-  mode: FolderViewMode;
-  zoom: number;
-  baseWidth: number;
-  dark?: boolean;
-  onOpenTask: (id: string) => void;
-  onMoveNote: (id: string, x: number, y: number) => void;
+function Corner({x,y,zoom}:{x:number;y:number;zoom:number}) {
+  return <View pointerEvents="none" style={{position:'absolute',left:x*zoom-7*zoom,top:y*zoom-7*zoom,
+    width:14*zoom,height:14*zoom,borderRadius:10*zoom,backgroundColor:'#899995',borderWidth:1,borderColor:'#E1EBE6'}}/>;
+}
+type GroupData = { f:Carpeta; notes:Pendiente[]; x:number; y:number; width:number; height:number; parent:boolean };
+function Group({
+  info, index, selected, zoom, dark, select, openFolder, openTask, moveNote, moveFolder, changeMode, deleteFolder,
+}:{
+  info:GroupData;index:number;selected:boolean;zoom:number;dark:boolean;
+  select:()=>void;openFolder:()=>void;openTask:(id:string)=>void;
+  moveNote:(id:string,x:number,y:number)=>void;moveFolder:(x:number,y:number)=>void;
+  changeMode:()=>void;deleteFolder:()=>void;
 }) {
-  const now = new Date();
-  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  const active = tasks.filter(t => t.estado !== 'completado' && t.fecha !== today);
-  const dueToday = tasks.filter(t => t.estado !== 'completado' && t.fecha === today);
-  const done = tasks.filter(t => t.estado === 'completado');
-  const groups = [
-    { title: 'Hacer', notes: active, size: Math.max(315, baseWidth - 25), minHeight: 370 },
-    { title: 'Hoy', notes: dueToday, size: 165, minHeight: 250 },
-    { title: 'Hecho', notes: done, size: 165, minHeight: 250 },
-  ];
-  return <View style={{ flexDirection: 'row', gap: 14 * zoom, paddingBottom: 8 }}>
-    {groups.map(group => (
-      <View key={group.title} style={{ alignItems: 'center' }}>
-        <View style={{
-          borderRadius: 19, paddingHorizontal: 24 * zoom, paddingVertical: 8 * zoom,
-          marginBottom: 9 * zoom, backgroundColor: dark ? '#315951' : '#DAECE6',
-        }}>
-          <Text style={{ color: dark ? '#D1EEE8' : TEAL, fontSize: 13 * zoom, fontWeight: '800' }}>
-            {group.title} · {group.notes.length}
-          </Text>
-        </View>
-        <BoardCanvas
-          tasks={group.notes} mode={mode} zoom={zoom} baseWidth={group.size}
-          minHeight={group.minHeight} dark={dark}
-          onOpenTask={onOpenTask} onMoveNote={onMoveNote}
-        />
+  const { f, notes, x, y, width, height } = info;
+  const [pos,setPos]=useState({x,y});
+  const current=useRef({x,y});
+  const start=useRef({x,y});
+  const saveRef=useRef(moveFolder); saveRef.current=moveFolder;
+  useEffect(()=>{setPos({x,y});current.current={x,y};},[x,y,f.id_carpeta]);
+  const drag=useMemo(()=>PanResponder.create({
+    onStartShouldSetPanResponder:()=>false,
+    onMoveShouldSetPanResponder:(_,g)=>g.numberActiveTouches===1 && Math.abs(g.dx)+Math.abs(g.dy)>10,
+    onPanResponderGrant:()=>{start.current={...current.current};},
+    onPanResponderMove:(_,g)=>{
+      if(g.numberActiveTouches!==1)return;
+      const next={x:clamp(start.current.x+g.dx/zoom,12,950),
+        y:clamp(start.current.y+g.dy/zoom,52,3700)};
+      setPos(next); current.current=next;
+    },
+    onPanResponderRelease:()=>saveRef.current(Math.round(current.current.x),Math.round(current.current.y)),
+  }),[zoom]);
+
+  const hcolor=dark?'#DBF2ED':C.ink;
+  const highlight=selected?C.teal:dark?'#657C74':'#B9C9C4';
+  return <View style={{position:'absolute',left:pos.x*zoom,top:pos.y*zoom,
+    width:width*zoom,height:height*zoom,zIndex:selected?5:1}}>
+    <Pressable onPress={select} style={{position:'absolute',top:-33*zoom,alignSelf:'center',
+      backgroundColor:selected?C.teal:dark?'#465953':'#82908B',borderRadius:25*zoom,
+      paddingHorizontal:22*zoom,paddingVertical:7*zoom,zIndex:3}}>
+      <Text style={{fontWeight:'700',fontSize:15*zoom,color:'#FFFFFF'}}>{f.icono} {f.nombre}</Text>
+    </Pressable>
+    <View {...drag.panHandlers} style={{position:'absolute',top:0,left:0,right:0,bottom:0,
+      borderWidth:selected?2:1.5,borderColor:highlight,borderRadius:4,
+      backgroundColor:dark?'#1B2221':'#FDFEFE'}}>
+      <Pressable onPress={select} style={{height:28*zoom,justifyContent:'center',alignItems:'flex-end',paddingRight:12*zoom}}>
+        <Text style={{fontSize:12*zoom,color:dark?'#BAD7D0':'#66817A'}}>
+          {notes.length} notas · {modeOf(f)==='ordenado'?'▦':'✦'}
+        </Text>
+      </Pressable>
+      <Notes tasks={notes} mode={modeOf(f)} zoom={zoom} width={width-12} height={height-32}
+        open={openTask} move={moveNote}/>
+    </View>
+    {selected?<><Corner x={0} y={0} zoom={zoom}/><Corner x={width} y={0} zoom={zoom}/>
+      <Corner x={0} y={height} zoom={zoom}/><Corner x={width} y={height} zoom={zoom}/>
+      <View style={{position:'absolute',top:-80*zoom,left:0,flexDirection:'row',backgroundColor:'#233B37',
+        borderRadius:10*zoom,elevation:7,zIndex:20,padding:3*zoom,gap:4*zoom}}>
+        <Pressable onPress={openFolder} style={{padding:9*zoom}}>
+          <Text style={{color:'white',fontSize:13*zoom}}>↳ Abrir</Text>
+        </Pressable>
+        <Pressable onPress={changeMode} style={{padding:9*zoom}}>
+          <Text style={{color:'white',fontSize:13*zoom}}>{modeOf(f)==='disperso'?'▦ Ordenar':'✦ Dispersar'}</Text>
+        </Pressable>
+        <Pressable onPress={deleteFolder} style={{padding:9*zoom}}>
+          <Text style={{color:'#FFC5BB',fontSize:13*zoom}}>♧</Text>
+        </Pressable>
       </View>
-    ))}
+      </>:null}
   </View>;
 }
 
 export default function FolderPostitBoard({
-  folder, folders, tasks, dark = false, onOpenFolder, onOpenTask, onMoveNote, onChangeView,
-}: Props) {
-  const { width: windowWidth } = useWindowDimensions();
-  const [zoom, setZoom] = useState(1);
-  const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
-  const viewMode: FolderViewMode = folder.vista === 'ordenado' ? 'ordenado' : 'disperso';
-  const children = folders.filter(f => !f.eliminado && f.id_carpeta_padre === folder.id_carpeta);
-  const own = tasks.filter(t => !t.eliminado && t.id_carpeta === folder.id_carpeta);
-  const baseWidth = Math.max(315, windowWidth - 62);
-  const fg = dark ? '#EBF5F1' : INK;
-  const bg = dark ? '#151B19' : '#FFFFFF';
-  const adjust = (value: number) => setZoom(prev => clamp(Math.round(value * 10) / 10, 0.5, 2.2));
+  folder, folders, tasks, dark=false,
+  onOpenFolder,onOpenTask,onMoveNote,onMoveFolder,onChangeView,onChangeFolderView,
+  onDeleteFolder,onNewNote,onNewFolder,
+}:Props) {
+  const {width:deviceWidth,height:deviceHeight}=useWindowDimensions();
+  const childFolders=folders.filter(f=>!f.eliminado && f.id_carpeta_padre===folder.id_carpeta);
+  const directNotes=tasks.filter(t=>!t.eliminado && t.id_carpeta===folder.id_carpeta);
+  const multiple=childFolders.length>0;
+  const mode=modeOf(folder);
+  const [scale,setScale]=useState(()=>clamp((deviceWidth-55)/(multiple?1050:880),.42,1));
+  const [selection,setSelection]=useState<string|null>(null);
+  const [pinching,setPinching]=useState(false);
+  const origin=useRef<{distance:number;scale:number}|null>(null);
+  const xscroll=useRef<ScrollView|null>(null);
+  const yscroll=useRef<ScrollView|null>(null);
+  const adjust=(v:number)=>setScale(clamp(Math.round(v*100)/100,.35,2.5));
+  const distance=(points:readonly Touch[])=>points.length>1?
+    Math.hypot(points[0].pageX-points[1].pageX,points[0].pageY-points[1].pageY):0;
+  function touchStart(points:readonly Touch[]) {
+    if(points.length===2&&!origin.current){origin.current={distance:distance(points),scale};setPinching(true);}
+  }
+  function touchMove(points:readonly Touch[]) {
+    if(points.length<2)return;
+    if(!origin.current)touchStart(points);
+    if(origin.current&&origin.current.distance>5)adjust(origin.current.scale*distance(points)/origin.current.distance);
+  }
+  function touchStop(points:readonly Touch[]) {
+    if(points.length<2){origin.current=null;setPinching(false);}
+  }
+  // Esta captura se activa SOLO con dos dedos; un toque normal sigue abriendo una nota.
+  const pan=useMemo(()=>PanResponder.create({
+    onStartShouldSetPanResponder:()=>false,
+    onMoveShouldSetPanResponderCapture:(_,g)=>g.numberActiveTouches>=2,
+    onPanResponderGrant:e=>touchStart(e.nativeEvent.touches),
+    onPanResponderMove:e=>touchMove(e.nativeEvent.touches),
+    onPanResponderRelease:()=>touchStop([]),
+    onPanResponderTerminate:()=>touchStop([]),
+  }),[scale]);
 
-  // Los eventos de dos dedos afectan al zoom del tablero, no a sus coordenadas.
-  function touchDistance(touches: readonly { pageX: number; pageY: number }[]) {
-    if (touches.length < 2) return 0;
-    return Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-  }
-  function pinchStart(touches: readonly { pageX: number; pageY: number }[]) {
-    if (touches.length !== 2) return;
-    pinchRef.current = { distance: touchDistance(touches), zoom };
-  }
-  function pinchMove(touches: readonly { pageX: number; pageY: number }[]) {
-    if (touches.length < 2) return;
-    if (!pinchRef.current) pinchStart(touches);
-    if (!pinchRef.current || pinchRef.current.distance < 5) return;
-    adjust(pinchRef.current.zoom * touchDistance(touches) / pinchRef.current.distance);
-  }
+  const groups:GroupData[] = multiple?
+    [...(directNotes.length?[folder]:[]),...childFolders].map((f,i)=>{
+      const groupTasks=tasks.filter(t=>!t.eliminado&&t.id_carpeta===f.id_carpeta);
+      const width=GROUP_W;
+      const height=Math.max(390,notesHeight(groupTasks,GROUP_W-14)+50);
+      return {f,notes:groupTasks,x:isNum(f.tablero_x)?f.tablero_x:55+(i%2)*530,
+        y:isNum(f.tablero_y)?f.tablero_y:120+Math.floor(i/2)*540,
+        width,height,parent:f.id_carpeta===folder.id_carpeta};
+    }):[];
+  const baseW=multiple?Math.max(1120,...groups.map(g=>g.x+g.width+80)):900;
+  const baseH=multiple?Math.max(950,...groups.map(g=>g.y+g.height+80)):
+    Math.max(900,notesHeight(directNotes,850)+180);
+  const fg=dark?'#EBF5F0':C.ink;
+  const baseBg=dark?'#111817':'#FFFFFF';
+  const canvasWidth=baseW*scale,canvasHeight=baseH*scale;
+  // Ambos ScrollViews admiten desplazamiento libre; el zoom se aplica a TODO el lienzo.
+  const board=<View {...pan.panHandlers} onTouchStart={e=>touchStart(e.nativeEvent.touches)}
+    onTouchMove={e=>touchMove(e.nativeEvent.touches)}
+    onTouchEnd={e=>touchStop(e.nativeEvent.touches)}
+    style={{width:canvasWidth,height:canvasHeight,position:'relative',backgroundColor:baseBg}}>
+    {multiple?groups.map((g,i)=><Group key={g.f.id_carpeta} info={g} index={i}
+      selected={selection===g.f.id_carpeta} zoom={scale} dark={dark}
+      select={()=>setSelection(s=>s===g.f.id_carpeta?null:g.f.id_carpeta)}
+      openFolder={()=>g.parent?setSelection(null):onOpenFolder(g.f.id_carpeta)}
+      openTask={onOpenTask} moveNote={onMoveNote}
+      moveFolder={(x,y)=>onMoveFolder(g.f.id_carpeta,x,y)}
+      changeMode={()=>g.parent?onChangeView(mode==='disperso'?'ordenado':'disperso'):
+        onChangeFolderView(g.f.id_carpeta,modeOf(g.f)==='disperso'?'ordenado':'disperso')}
+      deleteFolder={()=>Alert.alert('Mover a papelera', '¿Mover la subcarpeta y sus notas a la papelera?',[
+        {text:'Cancelar',style:'cancel'},
+        {text:'Mover',style:'destructive',onPress:()=>{if(!g.parent)onDeleteFolder(g.f.id_carpeta);}},
+      ])}/>):(
+      <Notes tasks={directNotes} mode={mode} zoom={scale} width={baseW}
+        height={baseH} open={onOpenTask} move={onMoveNote}/>
+    )}
+    {!multiple&&!directNotes.length?<View style={{position:'absolute',top:110*scale,left:85*scale}}>
+      <Text style={{fontSize:21*scale,color:fg}}>Tu tablero está vacío.</Text>
+      <Text style={{fontSize:15*scale,color:dark?'#93B5AB':'#637B72'}}>Agrega tu primer Post-it.</Text>
+    </View>:null}
+  </View>;
 
-  return (
-    <View style={{ marginTop: 13 }}>
-      <View style={[styles.toolbar, { backgroundColor: dark ? '#1B2B27' : '#DEECE7' }]}>
-        <Text style={{ color: dark ? '#C8E6E0' : TEAL, fontWeight: '800', fontSize: 12, marginBottom: 9 }}>
-          DISTRIBUCIÓN DE ESTA CARPETA
+  return <View style={{flex:1,minHeight:450,backgroundColor:baseBg}}>
+    <View style={{padding:10,backgroundColor:dark?'#182D28':'#E4F0EC',borderBottomColor:dark?'#3C5650':'#C8DCD5',borderBottomWidth:1}}>
+      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6}}>
+        <Text style={{color:dark?'#D9F5EF':C.teal,fontWeight:'800',fontSize:13}}>
+          🗒️ {folder.nombre}
         </Text>
-        <View style={styles.toolbarRow}>
-          <View style={{ flexDirection: 'row', gap: 6, flexShrink: 1 }}>
-            {(['disperso', 'ordenado'] as const).map(mode => (
-              <Pressable
-                key={mode} onPress={() => onChangeView(mode)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: mode === viewMode }}
-                style={[styles.mode, mode === viewMode && { backgroundColor: TEAL }]}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: mode === viewMode ? 'white' : (dark ? '#D9EFEB' : TEAL) }}>
-                  {mode === 'disperso' ? '✦ Disperso' : '▦ Ordenado'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.zoomControls}>
-            <Pressable onPress={() => adjust(zoom - 0.2)} accessibilityLabel="Alejar tablero" style={styles.zoomButton}>
-              <Text style={styles.zoomText}>−</Text>
-            </Pressable>
-            <Pressable onPress={() => adjust(1)} accessibilityLabel="Restablecer zoom">
-              <Text style={styles.zoomValue}>{Math.round(zoom * 100)}%</Text>
-            </Pressable>
-            <Pressable onPress={() => adjust(zoom + 0.2)} accessibilityLabel="Acercar tablero" style={styles.zoomButton}>
-              <Text style={styles.zoomText}>+</Text>
-            </Pressable>
-          </View>
+        <View style={{flexDirection:'row',gap:6}}>
+          {(['disperso','ordenado'] as const).map(m=><Pressable key={m} onPress={()=>onChangeView(m)}
+            style={{backgroundColor:m===mode?C.teal:dark?'#283C37':'#FAFFFD',
+              borderRadius:16,paddingHorizontal:9,paddingVertical:8}}>
+            <Text style={{fontSize:11,fontWeight:'700',color:m===mode?'white':dark?'#DDF3EE':C.teal}}>
+              {m==='disperso'?'✦ Libre':'▦ Ordenado'}
+            </Text>
+          </Pressable>)}
         </View>
-        <Text style={{ color: dark ? '#BCD3CC' : '#52766D', fontSize: 11, marginTop: 9 }}>
-          Pellizca con dos dedos para acercar o alejar. {viewMode === 'disperso' ? 'Mantén y arrastra una nota para moverla.' : 'Las notas se acomodan automáticamente.'}
-        </Text>
       </View>
-
-      <ScrollView
-        horizontal
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator
-        style={{ backgroundColor: bg, borderRadius: 14 }}
-        contentContainerStyle={{ padding: 10, minWidth: baseWidth }}
-      >
-        <View
-          onTouchStart={e => pinchStart(e.nativeEvent.touches)}
-          onTouchMove={e => pinchMove(e.nativeEvent.touches)}
-          onTouchEnd={e => { if (e.nativeEvent.touches.length < 2) pinchRef.current = null; }}
-          onMoveShouldSetResponderCapture={e => e.nativeEvent.touches.length >= 2}
-          style={{ minWidth: baseWidth }}
-        >
-          {children.length ? (
-            <>
-              {own.length ? (
-                <View style={{ marginBottom: 20 }}>
-                  <Text style={[styles.sectionTitle, { color: fg }]}>🗒️ Notas de {folder.nombre}</Text>
-                  <TaskZones
-                    tasks={own} mode={viewMode} zoom={zoom} baseWidth={baseWidth - 20}
-                    dark={dark} onOpenTask={onOpenTask} onMoveNote={onMoveNote}
-                  />
-                </View>
-              ) : null}
-              <Text style={[styles.sectionTitle, { color: fg, marginBottom: 13 }]}>SUBCARPETAS · TABLEROS SEPARADOS</Text>
-              <View style={{ width: baseWidth * zoom, flexDirection: 'row', flexWrap: 'wrap', gap: 13 * zoom, paddingBottom: 16 }}>
-                {children.map(child => {
-                  const childNotes = tasks.filter(t => !t.eliminado && t.id_carpeta === child.id_carpeta);
-                  const frameWidth = Math.max(150, (baseWidth - 20) / 2 - 8) * zoom;
-                  return (
-                    <Pressable
-                      key={child.id_carpeta}
-                      onPress={() => onOpenFolder(child.id_carpeta)}
-                      accessibilityRole="button"
-                      accessibilityLabel={'Entrar a subcarpeta ' + child.nombre}
-                      style={[styles.groupFrame, {
-                        width: frameWidth, minHeight: 215 * zoom,
-                        backgroundColor: dark ? '#24302D' : '#F9FCFA',
-                        borderColor: child.color || AQUA,
-                        padding: 10 * zoom,
-                      }]}
-                    >
-                      <Text numberOfLines={2} style={{ color: fg, fontSize: 13 * zoom, fontWeight: '800', marginBottom: 8 * zoom }}>
-                        {child.icono} {child.nombre} ›
-                      </Text>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                        {childNotes.slice(0, 4).map((task, index) => (
-                          <SmallNote key={task.id_pendiente} task={task} index={index} zoom={zoom * 0.62} />
-                        ))}
-                        {childNotes.length === 0 ? (
-                          <Text style={{ fontSize: 11 * zoom, color: dark ? '#BCD3CC' : '#718781' }}>Sin notas directas</Text>
-                        ) : null}
-                      </View>
-                      <View style={{ flex: 1 }} />
-                      <Text style={{ fontSize: 11 * zoom, color: dark ? '#B7D5CD' : TEAL, marginTop: 9 * zoom }}>
-                        {childNotes.length} notas · Abrir tablero
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
-          ) : (
-            <TaskZones
-              tasks={own} mode={viewMode} zoom={zoom} baseWidth={baseWidth - 20}
-              dark={dark} onOpenTask={onOpenTask} onMoveNote={onMoveNote}
-            />
-          )}
-        </View>
-      </ScrollView>
+      <Text style={{fontSize:11,color:dark?'#97B7AE':'#5A8177',marginTop:6}}>
+        {multiple?'Toca el título de un cuadro para seleccionarlo y moverlo.':'Arrastra los Post-its cuando el modo libre esté activo.'} Pellizca con dos dedos para hacer zoom.
+      </Text>
     </View>
-  );
+    <ScrollView ref={yscroll} style={{flex:1,backgroundColor:baseBg}}
+      scrollEnabled={!pinching} nestedScrollEnabled
+      contentContainerStyle={{minHeight:Math.max(360,deviceHeight*.5)}}>
+      <ScrollView ref={xscroll} horizontal scrollEnabled={!pinching}
+        nestedScrollEnabled showsHorizontalScrollIndicator
+        contentContainerStyle={{minWidth:deviceWidth-35}}>
+        {board}
+      </ScrollView>
+    </ScrollView>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10,
+      borderTopWidth:1,borderColor:dark?'#34534B':'#DFECE7',backgroundColor:dark?'#111817':'#F5FAF8'}}>
+      <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#BDD8D0',borderRadius:20,overflow:'hidden'}}>
+        <Pressable onPress={()=>adjust(scale-.15)} accessibilityLabel="Alejar lienzo" style={styles.zoom}><Text style={[styles.zoomText,{color:fg}]}>−</Text></Pressable>
+        <Pressable onPress={()=>{adjust(clamp((deviceWidth-55)/(multiple?1050:880),.42,1)); xscroll.current?.scrollTo({x:0});yscroll.current?.scrollTo({y:0});}}>
+          <Text style={{color:fg,fontSize:12,fontWeight:'700',minWidth:42,textAlign:'center'}}>{Math.round(scale*100)}%</Text>
+        </Pressable>
+        <Pressable onPress={()=>adjust(scale+.15)} accessibilityLabel="Acercar lienzo" style={styles.zoom}><Text style={[styles.zoomText,{color:fg}]}>+</Text></Pressable>
+      </View>
+      <View style={{flexDirection:'row',gap:7}}>
+        <Pressable onPress={onNewFolder} style={styles.blackButton}><Text style={styles.buttonText}>＋ Carpeta</Text></Pressable>
+        <Pressable onPress={onNewNote} style={styles.blackButton}><Text style={styles.buttonText}>＋ Post-it</Text></Pressable>
+      </View>
+    </View>
+  </View>;
 }
 
-const styles = StyleSheet.create({
-  toolbar: { padding: 12, borderRadius: 13, marginBottom: 12 },
-  toolbarRow: { flexDirection: 'row', gap: 5, justifyContent: 'space-between', alignItems: 'center' },
-  mode: { paddingHorizontal: 9, paddingVertical: 9, borderRadius: 9 },
-  zoomControls: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, overflow: 'hidden' },
-  zoomButton: { width: 29, height: 35, alignItems: 'center', justifyContent: 'center' },
-  zoomText: { fontSize: 22, fontWeight: '700', color: TEAL },
-  zoomValue: { fontSize: 11, minWidth: 38, textAlign: 'center', fontWeight: '700', color: INK },
-  sectionTitle: { fontSize: 13, fontWeight: '800', marginBottom: 8 },
-  groupFrame: { borderWidth: 2, borderRadius: 14, overflow: 'hidden', elevation: 1 },
-  note: { flex: 1, borderRadius: 2, justifyContent: 'flex-start', elevation: 3 },
+const styles=StyleSheet.create({
+  note:{flex:1,borderRadius:2,elevation:3,justifyContent:'flex-start'},
+  zoom:{height:38,width:34,alignItems:'center',justifyContent:'center'},
+  zoomText:{fontSize:22,fontWeight:'700'},
+  blackButton:{backgroundColor:'#26302D',borderRadius:23,paddingHorizontal:12,paddingVertical:11},
+  buttonText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
 });
