@@ -177,15 +177,15 @@ function Group({
       <Corner x={0} y={height} zoom={zoom}/><Corner x={width} y={height} zoom={zoom}/>
       <View style={{position:'absolute',top:-80*zoom,left:0,flexDirection:'row',backgroundColor:'#233B37',
         borderRadius:10*zoom,elevation:7,zIndex:20,padding:3*zoom,gap:4*zoom}}>
-        <Pressable onPress={openFolder} style={{padding:9*zoom}}>
+        {!info.parent?<Pressable onPress={openFolder} style={{padding:9*zoom}}>
           <Text style={{color:'white',fontSize:13*zoom}}>↳ Abrir</Text>
-        </Pressable>
+        </Pressable>:null}
         <Pressable onPress={changeMode} style={{padding:9*zoom}}>
           <Text style={{color:'white',fontSize:13*zoom}}>{modeOf(f)==='disperso'?'▦ Ordenar':'✦ Dispersar'}</Text>
         </Pressable>
-        <Pressable onPress={deleteFolder} style={{padding:9*zoom}}>
+        {!info.parent?<Pressable onPress={deleteFolder} style={{padding:9*zoom}}>
           <Text style={{color:'#FFC5BB',fontSize:13*zoom}}>♧</Text>
-        </Pressable>
+        </Pressable>:null}
       </View>
       </>:null}
   </View>;
