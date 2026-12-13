@@ -216,6 +216,18 @@ export async function updateFolderView(folderId:string, vista:'disperso'|'ordena
   await enqueue([record(COLECCIONES.carpetas,folderId,{...current,vista})]);
 }
 
+/** Actualiza las coordenadas de un cuadro dentro del lienzo de su carpeta padre. */
+export async function updateFolderPosition(folderId:string,x:number,y:number):Promise<void> {
+  const owner=uid();
+  const current=await localItem<Carpeta>(COLECCIONES.carpetas,folderId);
+  if(!current||current.eliminado||current.id_usuario!==owner)throw new Error('Carpeta no disponible.');
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>10000||y>10000)
+    throw new Error('Posición inválida.');
+  await enqueue([record(COLECCIONES.carpetas,folderId,{
+    ...current,tablero_x:Math.round(x),tablero_y:Math.round(y),
+  })]);
+}
+
 /** Guarda la apariencia de una nota; no modifica fecha, hora ni avisos programados. */
 export async function updateTaskAppearance(
   taskId:string,
