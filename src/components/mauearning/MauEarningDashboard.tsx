@@ -631,13 +631,38 @@ export default function MauEarningDashboard(){
       </View>
       <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent,vista:folderView}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
     </View>;
-    if(page==='folderDetail') return <View><Heading title="Carpetas" back={back} right={<Pressable onPress={()=>setFolderDeleteConfirm(!folderDeleteConfirm)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
-      {currentFolder?<><View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33'}]}><Text style={{fontSize:36}}>{currentFolder.icono}</Text><View><Text style={ui.detailTitle}>{currentFolder.nombre}</Text><Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes</Text></View></View>
-      {folderDeleteConfirm?<View style={ui.panel}><Text style={ui.taskTitle}>¿Mover esta carpeta a la papelera?</Text><Text style={ui.caption}>También se moverán sus subcarpetas y pendientes.</Text><View style={ui.twoCol}><View style={{flex:1}}><Button small label="Mover a papelera" disabled={busy} onPress={()=>void run(()=>moveFolderToTrash(currentFolder,folders,tasks),'Carpeta movida a papelera.',back)}/></View><View style={{flex:1}}><Button small label="Cancelar" secondary onPress={()=>setFolderDeleteConfirm(false)}/></View></View></View>:null}
-      <View style={ui.twoCol}><View style={{flex:1}}><Button small label="+ Nuevo pendiente" onPress={()=>openTaskForm(currentFolder.id_carpeta)}/></View><View style={{flex:1}}><Button small label="+ Subcarpeta" secondary onPress={()=>openFolderForm(currentFolder.id_carpeta)}/></View></View>
-      <SearchBox value={folderTasksSearch} onChange={setFolderTasksSearch} placeholder="Buscar aquí: carpetas y pendientes..."/><Text style={ui.sectionCaption}>SUBCARPETAS</Text>{visibleFolders.filter(f=>f.id_carpeta_padre===currentFolder.id_carpeta && normalizeVoice(f.nombre).includes(normalizeVoice(folderTasksSearch))).map(f=><MiniCard key={f.id_carpeta} icon={f.icono} label={f.nombre} onPress={()=>openFolder(f.id_carpeta)}/>)}
-      <Text style={ui.sectionCaption}>PENDIENTES</Text>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta && normalizeVoice(t.titulo+' '+t.descripcion).includes(normalizeVoice(folderTasksSearch))).map(taskRow)}
-      {!visibleFolders.some(f=>f.id_carpeta_padre===currentFolder.id_carpeta)&&!visibleTasks.some(t=>t.id_carpeta===currentFolder.id_carpeta)?<View style={ui.empty}><Text style={ui.emptyIcon}>📂</Text><Text style={ui.taskTitle}>Carpeta vacía</Text><Text style={ui.caption}>Crea un pendiente o una subcarpeta.</Text></View>:null}</>:null}</View>;
+    if(page==='folderDetail') return <View>
+      <Heading title="Carpetas" back={()=>currentFolder?.id_carpeta_padre?openFolder(currentFolder.id_carpeta_padre):back()}
+        right={<Pressable onPress={()=>setFolderDeleteConfirm(v=>!v)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
+      {currentFolder?<>
+        <View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33'}]}>
+          <Text style={{fontSize:36}}>{currentFolder.icono}</Text>
+          <View style={{flex:1}}><Text style={ui.detailTitle}>{currentFolder.nombre}</Text>
+            <Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes · Tablero de Post-its</Text>
+          </View>
+        </View>
+        {folderDeleteConfirm?<View style={ui.panel}>
+          <Text style={ui.taskTitle}>¿Mover esta carpeta a la papelera?</Text>
+          <Text style={ui.caption}>También se moverán sus subcarpetas y pendientes.</Text>
+          <View style={ui.twoCol}><View style={{flex:1}}><Button small label="Mover a papelera" disabled={busy}
+            onPress={()=>void run(()=>moveFolderToTrash(currentFolder,folders,tasks),'Carpeta movida a papelera.',back)}/></View>
+            <View style={{flex:1}}><Button small label="Cancelar" secondary onPress={()=>setFolderDeleteConfirm(false)}/></View>
+          </View>
+        </View>:null}
+        <View style={ui.twoCol}><View style={{flex:1}}>
+          <Button small label="+ Nuevo Post-it" onPress={()=>openTaskForm(currentFolder.id_carpeta)}/>
+        </View><View style={{flex:1}}>
+          <Button small label="+ Subcarpeta" secondary onPress={()=>openFolderForm(currentFolder.id_carpeta)}/>
+        </View></View>
+        <FolderPostitBoard
+          key={currentFolder.id_carpeta}
+          folder={currentFolder} folders={visibleFolders} tasks={visibleTasks} dark={night}
+          onOpenFolder={openFolder} onOpenTask={openTask}
+          onChangeView={mode=>void run(()=>updateFolderView(currentFolder.id_carpeta,mode),'Vista de carpeta guardada.')}
+          onMoveNote={(id,x,y)=>void run(()=>updateTaskAppearance(id,{nota_x:x,nota_y:y}),'Nota reubicada.')}
+        />
+      </>:null}
+    </View>;
     if(page==='voice') {
       const prompts:Record<VoiceStep,{title:string,hint:string,example:string}>={
         task:{title:'¿Qué quieres recordar?',hint:'Di «Mauricio» y luego tu pendiente.',example:'Mauricio, recuérdame preparar la presentación el lunes'},
