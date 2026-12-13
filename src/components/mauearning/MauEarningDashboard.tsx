@@ -13,9 +13,12 @@ import { auth } from '@/config/firebase';
 import { guardarPerfil } from '@/services/mauearningProfile';
 import { askExactAlarmPermission, clearLocalRemindersOnSignOut, testNotificationInOneMinute } from '@/services/localReminders';
 import { Carpeta, Configuracion, Papelera, Pendiente } from '@/types/firestore';
+import FolderPostitBoard, { type FolderViewMode } from './FolderPostitBoard';
+import PostitCarousel from './PostitCarousel';
 import {
   finishTask, getReminderWarning, getSyncStatus, loadWorkspace, localDate, localTime, moveFolderToTrash,
   moveTaskToTrash, restoreTrash, saveFolder, saveSettings, saveTask, syncPending, updateTask,
+  updateFolderView, updateFolderPosition, updateTaskAppearance,
 } from '@/services/mauearningApp';
 
 const NightContext = React.createContext(false);
@@ -89,6 +92,7 @@ function parseOneShotTask(input:string): { title:string; date:string|null; time:
 
 const ICONS = ['📁','💼','🏠','⭐','🎯','📚','🔔','⚖️','🎵','💊','✈️','🎨'];
 const COLORS = ['#63BDB5','#15656F','#858585','#282828','#7E9D8D','#C17F76','#8978B9','#D5A450','#648FB1'];
+const NOTE_COLORS = ['#B6E6DD','#F9EAA0','#F2C8DC','#BBD8F5','#DDD2F7','#F2F2E9'];
 const fmt = (date: string) => date.split('-').reverse().join('/');
 const labelDate = (s: string) => s ? fmt(s) : '';
 
@@ -163,13 +167,15 @@ export default function MauEarningDashboard(){
   const [taskType,setTaskType] = useState<Pendiente['tipo']>('tarea');
   const [taskDate,setTaskDate] = useState(localDate());
   const [taskTime,setTaskTime] = useState(localTime());
+  const [taskNoteColor,setTaskNoteColor] = useState(NOTE_COLORS[0]);
+  const [taskReturnFolder,setTaskReturnFolder] = useState<string|null>(null);
   const [folderName,setFolderName] = useState('');
   const [folderIcon,setFolderIcon] = useState('📁');
   const [folderColor,setFolderColor] = useState(C.aqua);
+  const [folderView,setFolderView] = useState<FolderViewMode>('disperso');
   const [historyFilter,setHistoryFilter] = useState<'todos'|'pendientes'|'hoy'|'mañana'|'completados'>('todos');
   const [historySearch,setHistorySearch] = useState('');
   const [foldersSearch,setFoldersSearch] = useState('');
-  const [folderTasksSearch,setFolderTasksSearch] = useState('');
   const [locationPicker,setLocationPicker] = useState(false);
   const [customIconInput,setCustomIconInput] = useState(false);
   const [talkContinuous,setTalkContinuous] = useState(false);
@@ -311,13 +317,13 @@ export default function MauEarningDashboard(){
   }
   function openTaskForm(folderId:string|null=null, initial=''){
     setTaskFolder(folderId);setTaskTitle(initial);setTaskDescription('');setTaskType('tarea');
-    setTaskDate(localDate());setTaskTime(localTime());setPage('taskForm');
+    setTaskDate(localDate());setTaskTime(localTime());setTaskNoteColor(NOTE_COLORS[0]);setPage('taskForm');
   }
-  function openFolderForm(parent:string|null=null){setFolderParent(parent);setFolderName('');setFolderIcon('📁');setFolderColor(C.aqua);setLocationPicker(false);setCustomIconInput(false);setPage('folderForm');}
+  function openFolderForm(parent:string|null=null){setFolderParent(parent);setFolderName('');setFolderIcon('📁');setFolderColor(C.aqua);setFolderView('disperso');setLocationPicker(false);setCustomIconInput(false);setPage('folderForm');}
   function openTaskEdit(task:Pendiente) {
     setSelectedTask(task.id_pendiente);
     setTaskTitle(task.titulo);setTaskDescription(task.descripcion);setTaskType(task.tipo);
-    setTaskDate(task.fecha);setTaskTime(task.hora);setTaskFolder(task.id_carpeta);
+    setTaskDate(task.fecha);setTaskTime(task.hora);setTaskFolder(task.id_carpeta);setTaskNoteColor(task.nota_color??NOTE_COLORS[0]);
     setPage('taskEdit');
   }
   function folderPath(id:string|null) {
@@ -336,8 +342,9 @@ export default function MauEarningDashboard(){
     if(period==='PM'&&hour<12)hour+=12;
     setTaskTime(`${String(hour).padStart(2,'0')}:${match[2]}`);
   }
-  function openFolder(id:string){setSelectedFolder(id);setFolderTasksSearch('');setFolderDeleteConfirm(false);setPage('folderDetail');}
-  function openTask(id:string){setSelectedTask(id);setPage('taskDetail');}
+  function openFolder(id:string){setSelectedFolder(id);setFolderDeleteConfirm(false);setPage('folderDetail');}
+  function openTask(id:string){setSelectedTask(id);setTaskReturnFolder(page==='folderDetail'?selectedFolder:null);setPage('taskDetail');}
+  function backFromTask(){if(taskReturnFolder){openFolder(taskReturnFolder);}else{back();}}
   // Mauricio alterna: hablar -> esperar a que termine la voz -> escuchar -> siguiente paso.
   function cancelSpeech() {
     speechTurnRef.current += 1;
@@ -387,7 +394,7 @@ export default function MauEarningDashboard(){
   }
   function openVoice() {
     cancelSpeech();stopListening(true);
-    setTab('mauricio');setPage('voice');voiceStepRef.current='task';setVoiceStep('task');
+    setTab('mauricio');setPage('voice');voiceStepRef.current='task';setVoiceStep('task');setTaskNoteColor(NOTE_COLORS[0]);
     setVoiceText('');lastTranscriptRef.current='';setVoiceEditing(textMode);setVoiceError('');setBanner('');
     setOneShotCaptured(false);
     setGuideVisible(!skipGuide && !talkContinuous);
@@ -558,6 +565,16 @@ export default function MauEarningDashboard(){
             <View style={[ui.choiceWrap,{marginTop:10,marginBottom:0}]}><Pressable onPress={()=>setTaskFolder(null)} style={[ui.chip,taskFolder===null&&ui.chipActive]}><Text style={ui.chipText}>Sin carpeta</Text></Pressable>{visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>setTaskFolder(f.id_carpeta)} style={[ui.chip,taskFolder===f.id_carpeta&&ui.chipActive]}><Text style={ui.chipText}>{f.icono} {f.nombre}</Text></Pressable>)}</View>
           </View>
         </View>
+        <View style={ui.panel}>
+          <Text style={[ui.taskTitle,{marginBottom:9}]}>🗒️ Color del Post-it</Text>
+          <Text style={ui.caption}>La nota quedará guardada con este color dentro de la carpeta.</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:11,marginTop:13}}>
+            {NOTE_COLORS.map(color=><Pressable key={color} onPress={()=>setTaskNoteColor(color)}
+              accessibilityRole="button" accessibilityLabel={'Elegir color '+color}
+              accessibilityState={{selected:taskNoteColor===color}}
+              style={{width:40,height:40,backgroundColor:color,borderRadius:4,borderWidth:taskNoteColor===color?3:1,borderColor:taskNoteColor===color?C.teal:'#CED9D5'}}/>)}
+          </View>
+        </View>
         <View style={ui.panel}><Field label="☑  Pendiente" value={taskTitle} onChange={setTaskTitle} multiline placeholder="¿Qué necesitas recordar?"/>
           <Field label="Descripción (opcional)" value={taskDescription} onChange={setTaskDescription} multiline placeholder="Detalles adicionales"/>
         </View>
@@ -575,18 +592,45 @@ export default function MauEarningDashboard(){
         </View>
         <View style={ui.twoCol}><View style={{flex:1}}><Button secondary label="Cancelar" onPress={editing?()=>setPage('taskDetail'):back}/></View>
         <View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(async()=>{
-          const changes={title:taskTitle,description:taskDescription,type:taskType,date:taskDate,time:taskTime,folderId:taskFolder};
+          const changes={title:taskTitle,description:taskDescription,type:taskType,date:taskDate,time:taskTime,folderId:taskFolder,noteColor:taskNoteColor};
           if(editing){if(!currentTask)throw new Error('No se encontró el pendiente para editar.');return updateTask(currentTask,changes);}
           return saveTask(changes);
-        },editing?'Pendiente actualizado.':'Pendiente guardado.',back)}/></View></View>
+        },editing?'Pendiente actualizado.':'Pendiente guardado.',()=>editing?setPage('taskDetail'):taskFolder?openFolder(taskFolder):back())}/></View></View>
       </View>;
     }
-    if(page==='taskDetail') return <View><Heading title="Detalle" back={back}/>{currentTask?<><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
+    if(page==='taskDetail') return <View><Heading title="Post-it" back={backFromTask}/>{currentTask?<><PostitCarousel
+      notes={visibleTasks.filter(t=>t.id_carpeta===currentTask.id_carpeta)}
+      selectedId={currentTask.id_pendiente}
+      onSelect={setSelectedTask} dark={night}
+    /><View style={ui.panel}><Text style={ui.eyebrow}>{currentTask.tipo==='tarea'?'☑ TAREA':currentTask.tipo==='alarma'?'⏰ ALARMA':'🔔 RECORDATORIO'}</Text><Text style={ui.detailTitle}>{currentTask.titulo}</Text>
       {currentTask.descripcion?<Text style={ui.mutedText}>{currentTask.descripcion}</Text>:null}
       <View style={ui.separator}/><Text style={ui.detailRow}>◷  Hora                       {currentTask.hora}</Text><Text style={ui.detailRow}>▦  Fecha                      {fmt(currentTask.fecha)}</Text><Text style={ui.detailRow}>▱  Carpeta                    {folders.find(f=>f.id_carpeta===currentTask.id_carpeta)?.nombre??'Sin carpeta'}</Text><Text style={ui.detailRow}>Estado                       {currentTask.estado}</Text><Text style={ui.caption}>Creado: {new Date(currentTask.fecha_creacion).toLocaleString()}</Text></View>
+      <View style={ui.panel}>
+        <Text style={[ui.taskTitle,{marginBottom:11}]}>Personalizar Post-it</Text>
+        <Text style={ui.label}>Color</Text>
+        <View style={{flexDirection:'row',gap:8,flexWrap:'wrap',marginBottom:15}}>
+          {NOTE_COLORS.map(color=><Pressable key={color} accessibilityRole="button"
+            accessibilityLabel={'Cambiar color '+color}
+            onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_color:color}),'Color actualizado.')}
+            style={{backgroundColor:color,width:36,height:36,borderRadius:4,borderWidth:currentTask.nota_color===color?3:1,borderColor:currentTask.nota_color===color?C.teal:'#B6C7C2'}}/>)}
+        </View>
+        <Text style={ui.label}>Tamaño</Text>
+        <View style={ui.choiceRow}>
+          {(['pequena','mediana','grande'] as const).map(size=><Pressable key={size} onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_tamano:size}),'Tamaño guardado.')}
+            style={[ui.choice,(currentTask.nota_tamano??'mediana')===size&&ui.selectedChoice]}>
+            <Text style={ui.choiceText}>{size==='pequena'?'Pequeña':size==='mediana'?'Mediana':'Grande'}</Text>
+          </Pressable>)}
+        </View>
+        <View style={ui.twoCol}>
+          <View style={{flex:1}}><Button label="↶ Rotar" small secondary onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_rotacion:Math.max(-30,(currentTask.nota_rotacion??0)-15)}),'Nota rotada.')}/></View>
+          <View style={{flex:1}}><Button label="↷ Rotar" small secondary onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_rotacion:Math.min(30,(currentTask.nota_rotacion??0)+15)}),'Nota rotada.')}/></View>
+        </View>
+        <Button small secondary label={currentTask.nota_favorita?'★ Quitar de favoritos':'☆ Marcar favorita'}
+          onPress={()=>void run(()=>updateTaskAppearance(currentTask.id_pendiente,{nota_favorita:!currentTask.nota_favorita}),'Favoritos actualizados.')}/>
+      </View>
       <Button label="✎ Editar pendiente" secondary onPress={()=>openTaskEdit(currentTask)}/>
-      {currentTask.estado==='pendiente'?<Button label="Completar" disabled={busy} onPress={()=>void run(()=>finishTask(currentTask),'Pendiente completado.',back)}/>:null}
-      <Button label="♧ Mover a papelera" secondary disabled={busy} onPress={()=>Alert.alert('Mover a papelera','¿Quieres eliminar este pendiente?', [{text:'Cancelar',style:'cancel'},{text:'Mover',style:'destructive',onPress:()=>void run(()=>moveTaskToTrash(currentTask),'Pendiente enviado a papelera.',back)}])}/></>:<Text>No se encontró el pendiente.</Text>}</View>;
+      {currentTask.estado==='pendiente'?<Button label="Completar" disabled={busy} onPress={()=>void run(()=>finishTask(currentTask),'Pendiente completado.',backFromTask)}/>:null}
+      <Button label="♧ Mover a papelera" secondary disabled={busy} onPress={()=>Alert.alert('Mover a papelera','¿Quieres eliminar este pendiente?', [{text:'Cancelar',style:'cancel'},{text:'Mover',style:'destructive',onPress:()=>void run(()=>moveTaskToTrash(currentTask),'Pendiente enviado a papelera.',backFromTask)}])}/></>:<Text>No se encontró el pendiente.</Text>}</View>;
     if(page==='folderForm') return <View>
       <Heading title={folderParent?'Agregar subcarpeta':'Agregar carpeta'} back={back}/>
       <View style={ui.panel}><Field label="Nombre de la carpeta" value={folderName} onChange={setFolderName} placeholder="Nombre de la carpeta"/></View>
@@ -597,6 +641,14 @@ export default function MauEarningDashboard(){
         </View>
         {customIconInput?<Field label="Icono personalizado (emoji)" value={folderIcon} onChange={setFolderIcon} placeholder="🎓"/>:null}
         <Text style={[ui.label,{marginTop:12}]}>Color</Text><View style={ui.choiceWrap}>{COLORS.map(color=><Pressable key={color} onPress={()=>setFolderColor(color)} style={[ui.colorOption,{backgroundColor:color},color===folderColor&&{borderWidth:3,borderColor:night?'white':C.ink}]}/>)}</View>
+        <Text style={[ui.taskTitle,{marginTop:9,marginBottom:9}]}>Presentación de los Post-its</Text>
+        <View style={ui.choiceRow}>{(['disperso','ordenado'] as const).map(mode=>
+          <Pressable key={mode} onPress={()=>setFolderView(mode)}
+            style={[ui.choice,folderView===mode&&ui.selectedChoice]}>
+            <Text style={ui.choiceText}>{mode==='disperso'?'✦ Dispersos':'▦ Ordenados'}</Text>
+          </Pressable>)}</View>
+        <Text style={ui.caption}>Cada carpeta guarda su distribución. Podrás cambiarla más adelante.</Text>
+
       </View>
       <View style={ui.panel}><Text style={[ui.taskTitle,{marginBottom:10}]}>▱  Ubicación</Text>
         <Text style={[ui.caption,{fontSize:14,marginBottom:9}]}>{folderPath(folderParent)}</Text>
@@ -604,15 +656,43 @@ export default function MauEarningDashboard(){
         {locationPicker?<View style={[ui.choiceWrap,{marginTop:12}]}><Pressable onPress={()=>{setFolderParent(null);setLocationPicker(false);}} style={[ui.chip,folderParent===null&&ui.chipActive]}><Text style={ui.chipText}>Mis carpetas (raíz)</Text></Pressable>
           {visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>{setFolderParent(f.id_carpeta);setLocationPicker(false);}} style={[ui.chip,folderParent===f.id_carpeta&&ui.chipActive]}><Text style={ui.chipText}>{f.icono} {folderPath(f.id_carpeta)}</Text></Pressable>)}</View>:null}
       </View>
-      <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
+      <View style={ui.twoCol}><View style={{flex:1}}><Button label="Cancelar" secondary onPress={back}/></View><View style={{flex:1}}><Button label={busy?'Guardando...':'Confirmar'} disabled={busy} onPress={()=>void run(()=>saveFolder({name:folderName,icon:folderIcon,color:folderColor,parent:folderParent,vista:folderView}),'Carpeta creada.',()=>folderParent?openFolder(folderParent):back())}/></View></View>
     </View>;
-    if(page==='folderDetail') return <View><Heading title="Carpetas" back={back} right={<Pressable onPress={()=>setFolderDeleteConfirm(!folderDeleteConfirm)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
-      {currentFolder?<><View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33'}]}><Text style={{fontSize:36}}>{currentFolder.icono}</Text><View><Text style={ui.detailTitle}>{currentFolder.nombre}</Text><Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes</Text></View></View>
-      {folderDeleteConfirm?<View style={ui.panel}><Text style={ui.taskTitle}>¿Mover esta carpeta a la papelera?</Text><Text style={ui.caption}>También se moverán sus subcarpetas y pendientes.</Text><View style={ui.twoCol}><View style={{flex:1}}><Button small label="Mover a papelera" disabled={busy} onPress={()=>void run(()=>moveFolderToTrash(currentFolder,folders,tasks),'Carpeta movida a papelera.',back)}/></View><View style={{flex:1}}><Button small label="Cancelar" secondary onPress={()=>setFolderDeleteConfirm(false)}/></View></View></View>:null}
-      <View style={ui.twoCol}><View style={{flex:1}}><Button small label="+ Nuevo pendiente" onPress={()=>openTaskForm(currentFolder.id_carpeta)}/></View><View style={{flex:1}}><Button small label="+ Subcarpeta" secondary onPress={()=>openFolderForm(currentFolder.id_carpeta)}/></View></View>
-      <SearchBox value={folderTasksSearch} onChange={setFolderTasksSearch} placeholder="Buscar aquí: carpetas y pendientes..."/><Text style={ui.sectionCaption}>SUBCARPETAS</Text>{visibleFolders.filter(f=>f.id_carpeta_padre===currentFolder.id_carpeta && normalizeVoice(f.nombre).includes(normalizeVoice(folderTasksSearch))).map(f=><MiniCard key={f.id_carpeta} icon={f.icono} label={f.nombre} onPress={()=>openFolder(f.id_carpeta)}/>)}
-      <Text style={ui.sectionCaption}>PENDIENTES</Text>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta && normalizeVoice(t.titulo+' '+t.descripcion).includes(normalizeVoice(folderTasksSearch))).map(taskRow)}
-      {!visibleFolders.some(f=>f.id_carpeta_padre===currentFolder.id_carpeta)&&!visibleTasks.some(t=>t.id_carpeta===currentFolder.id_carpeta)?<View style={ui.empty}><Text style={ui.emptyIcon}>📂</Text><Text style={ui.taskTitle}>Carpeta vacía</Text><Text style={ui.caption}>Crea un pendiente o una subcarpeta.</Text></View>:null}</>:null}</View>;
+    if(page==='folderDetail') return <View style={{flex:1}}>
+      <Heading title="Carpetas" back={()=>currentFolder?.id_carpeta_padre?openFolder(currentFolder.id_carpeta_padre):back()}
+        right={<Pressable onPress={()=>setFolderDeleteConfirm(v=>!v)}><Text style={ui.chevron}>♧</Text></Pressable>}/>
+      {currentFolder?<>
+        <View style={[ui.folderHeader,{backgroundColor:currentFolder.color+'33',marginBottom:7,padding:9}]}>
+          <Text style={{fontSize:25}}>{currentFolder.icono}</Text>
+          <View style={{flex:1}}><Text style={[ui.detailTitle,{fontSize:18,marginVertical:2}]}>{currentFolder.nombre}</Text>
+            <Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===currentFolder.id_carpeta).length} pendientes directos</Text>
+          </View>
+        </View>
+        {folderDeleteConfirm?<View style={ui.panel}>
+          <Text style={ui.taskTitle}>¿Mover esta carpeta a la papelera?</Text>
+          <Text style={ui.caption}>También se moverán sus subcarpetas y pendientes.</Text>
+          <View style={ui.twoCol}><View style={{flex:1}}><Button small label="Mover a papelera" disabled={busy}
+            onPress={()=>void run(()=>moveFolderToTrash(currentFolder,folders,tasks),'Carpeta movida a papelera.',back)}/></View>
+            <View style={{flex:1}}><Button small label="Cancelar" secondary onPress={()=>setFolderDeleteConfirm(false)}/></View>
+          </View>
+        </View>:null}
+        <FolderPostitBoard
+          key={currentFolder.id_carpeta}
+          folder={currentFolder} folders={visibleFolders} tasks={visibleTasks} dark={night}
+          onOpenFolder={openFolder} onOpenTask={openTask}
+          onChangeView={mode=>void run(()=>updateFolderView(currentFolder.id_carpeta,mode),'Vista guardada.')}
+          onChangeFolderView={(id,mode)=>void run(()=>updateFolderView(id,mode),'Vista de la subcarpeta guardada.')}
+          onMoveNote={(id,x,y)=>void run(()=>updateTaskAppearance(id,{nota_x:x,nota_y:y}),'Nota reubicada.')}
+          onMoveFolder={(id,x,y)=>void run(()=>updateFolderPosition(id,x,y),'Cuadro reubicado.')}
+          onDeleteFolder={id=>{
+            const target=folders.find(f=>f.id_carpeta===id);
+            if(target)void run(()=>moveFolderToTrash(target,folders,tasks),'Subcarpeta enviada a papelera.');
+          }}
+          onNewNote={()=>openTaskForm(currentFolder.id_carpeta)}
+          onNewFolder={()=>openFolderForm(currentFolder.id_carpeta)}
+        />
+      </>:null}
+    </View>;
     if(page==='voice') {
       const prompts:Record<VoiceStep,{title:string,hint:string,example:string}>={
         task:{title:'¿Qué quieres recordar?',hint:'Di «Mauricio» y luego tu pendiente.',example:'Mauricio, recuérdame preparar la presentación el lunes'},
@@ -647,6 +727,12 @@ export default function MauEarningDashboard(){
           <View style={ui.choiceWrap}>
             <Pressable onPress={()=>setTaskFolder(null)} style={[ui.voiceChip,taskFolder===null&&{backgroundColor:'#256B62'}]}><Text style={ui.voiceChipText}>Sin carpeta</Text></Pressable>
             {visibleFolders.map(f=><Pressable key={f.id_carpeta} onPress={()=>setTaskFolder(f.id_carpeta)} style={[ui.voiceChip,taskFolder===f.id_carpeta&&{backgroundColor:'#256B62'}]}><Text style={ui.voiceChipText}>{f.icono} {f.nombre}</Text></Pressable>)}
+          </View>
+          <Text style={[ui.label,{color:'#B0E7DE',marginTop:5}]}>Color del Post-it</Text>
+          <View style={{flexDirection:'row',gap:9,flexWrap:'wrap',marginBottom:9}}>
+            {NOTE_COLORS.map(color=><Pressable key={color} onPress={()=>setTaskNoteColor(color)}
+              accessibilityLabel={'Color '+color}
+              style={{width:34,height:34,backgroundColor:color,borderRadius:4,borderWidth:taskNoteColor===color?3:1,borderColor:taskNoteColor===color?'white':'transparent'}}/>)}
           </View>
           <Button label="Revisar y confirmar pendiente" onPress={()=>{cancelSpeech();stopListening(true);setPage('voiceConfirm');}}/>
         </View>:null}
@@ -701,7 +787,17 @@ export default function MauEarningDashboard(){
         (!historySearch.trim()||normalizeVoice([t.titulo,t.descripcion,folders.find(f=>f.id_carpeta===t.id_carpeta)?.nombre??''].join(' ')).includes(normalizeVoice(historySearch))));
       return <View><Text style={ui.eyebrow}>CADA PASO CUENTA</Text><Text style={ui.pageTitle}>Tu historial</Text><Text style={ui.mutedText}>Lo que viene y todo lo que ya lograste.</Text><View style={ui.statHero}><Text style={ui.captionLight}>Pendientes por realizar</Text><Text style={ui.statNumber}>{activeTasks.length}</Text><Text style={ui.captionLight}>Un pendiente a la vez, a tu ritmo.</Text></View><View style={ui.twoCol}><View style={ui.statMini}><Text style={ui.caption}>▦ Para hoy</Text><Text style={ui.statMiniNumber}>{activeTasks.filter(t=>t.fecha===today).length}</Text><Text style={ui.caption}>pendientes</Text></View><View style={ui.statMini}><Text style={ui.caption}>▦ Para mañana</Text><Text style={ui.statMiniNumber}>{activeTasks.filter(t=>t.fecha===tomorrow).length}</Text><Text style={ui.caption}>pendientes</Text></View></View>
       <Text style={[ui.taskTitle,{marginTop:20}]}>Tu actividad</Text><SearchBox value={historySearch} onChange={setHistorySearch} placeholder="Buscar pendientes e historial..."/><View style={ui.choiceWrap}>{(['todos','pendientes','hoy','mañana','completados'] as const).map(f=><Pressable key={f} style={[ui.chip,historyFilter===f&&ui.chipActive]} onPress={()=>setHistoryFilter(f)}><Text style={ui.chipText}>{f.charAt(0).toUpperCase()+f.slice(1)}</Text></Pressable>)}</View>
-      {filtered.map(taskRow)}{filtered.length===0?<Text style={ui.emptyText}>No hay actividades en este filtro.</Text>:null}
+            <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:12,marginTop:5}}>
+        {filtered.map((item,index)=><Pressable key={item.id_pendiente} onPress={()=>openTask(item.id_pendiente)}
+          accessibilityRole="button" accessibilityLabel={'Abrir Post-it '+item.titulo}
+          style={{width:'47%',minHeight:142,backgroundColor:item.nota_color??NOTE_COLORS[index%NOTE_COLORS.length],
+            padding:12,borderRadius:3,elevation:2,marginBottom:4}}>
+          <Text style={{fontSize:11,color:'#475D57'}}>{item.tipo==='alarma'?'⏰':item.tipo==='recordatorio'?'🔔':'☑'} {item.nota_favorita?'★':''}</Text>
+          <Text numberOfLines={4} style={{fontSize:15,fontWeight:'700',color:C.ink,marginTop:12,flex:1}}>{item.titulo}</Text>
+          <Text style={{fontSize:10,color:'#52625C',marginTop:9}}>{fmt(item.fecha)} · {item.hora}</Text>
+          {item.estado==='completado'?<Text style={{fontSize:10,color:C.teal,fontWeight:'700'}}>✓ Hecho</Text>:null}
+        </Pressable>)}
+      </View>{filtered.length===0?<Text style={ui.emptyText}>No hay actividades en este filtro.</Text>:null}
       <Text style={ui.sectionCaption}>REGISTRO DE ACCIONES</Text>{(data?.history??[]).filter(h=>!historySearch.trim()||normalizeVoice([h.titulo_referencia??'',h.accion,h.fecha].join(' ')).includes(normalizeVoice(historySearch))).slice().reverse().slice(0,8).map(h=><Text key={h.id_historial} style={ui.activityText}>• {h.titulo_referencia??'Pendiente'} · {h.accion} · {fmt(h.fecha)}</Text>)}</View>;
     }
     if(tab==='carpetas') return <View><Heading title="Carpetas" right={<Pressable style={ui.addCircle} onPress={()=>openFolderForm()}><Text style={{color:'white',fontSize:23}}>+</Text></Pressable>}/><SearchBox value={foldersSearch} onChange={setFoldersSearch} placeholder="Buscar carpetas..."/><View style={ui.folderGrid}>{visibleFolders.filter(f=>(foldersSearch.trim()?true:!f.id_carpeta_padre) && normalizeVoice(f.nombre).includes(normalizeVoice(foldersSearch))).map(f=><Pressable key={f.id_carpeta} style={ui.folderTile} onPress={()=>openFolder(f.id_carpeta)}><Text style={ui.folderTileIcon}>{f.icono}</Text><Text style={ui.taskTitle}>{f.nombre}</Text><Text style={ui.caption}>{visibleTasks.filter(t=>t.id_carpeta===f.id_carpeta).length} pendientes</Text><View style={[ui.folderBar,{backgroundColor:f.color}]}/></Pressable>)}<Pressable onPress={()=>openFolderForm()} style={[ui.folderTile,ui.folderAdd]}><Text style={ui.folderAddIcon}>＋</Text><Text style={ui.caption}>Nueva carpeta</Text></Pressable></View></View>;
@@ -796,13 +892,16 @@ export default function MauEarningDashboard(){
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
       <StatusBar barStyle={dark?'light-content':'dark-content'}/>
       <BrandHeader dark={dark} status={syncStatus} onRetry={()=>void retrySync()}/>
-      <ScrollView style={{flex:1}} contentContainerStyle={[ui.scroll,dark&&{backgroundColor:night?'#080A09':C.dark},page==='voice'&&{flexGrow:1}]} keyboardShouldPersistTaps="handled">
+      {page==='folderDetail'?<View style={{flex:1,paddingHorizontal:10,paddingTop:7,backgroundColor:night?'#080A09':C.bg}}>
+        {banner?<Pressable onPress={()=>setBanner('')} style={ui.banner}><Text style={ui.bannerText}>{banner}  ×</Text></Pressable>:null}
+        {content}
+      </View>:<ScrollView style={{flex:1}} contentContainerStyle={[ui.scroll,dark&&{backgroundColor:night?'#080A09':C.dark},page==='voice'&&{flexGrow:1}]} keyboardShouldPersistTaps="handled">
         {syncStatus && !syncStatus.online && !syncStatus.hasCachedData ? <View style={ui.notice}>
           <Text style={ui.noticeText}>Para cargar tus carpetas y pendientes por primera vez, inicia sesión y abre MauEarning con internet. Después podrás trabajar sin conexión.</Text>
         </View> : null}
         {banner?<Pressable onPress={()=>setBanner('')} style={[ui.banner,dark&&{backgroundColor:'#335253'}]}><Text style={[ui.bannerText,dark&&{color:'white'}]}>{banner}  ×</Text></Pressable>:null}
         {content}
-      </ScrollView>
+      </ScrollView>}
       {page==='tabs'?bottom:null}
       <Modal visible={guideVisible && page==='voice'} transparent animationType="fade" onRequestClose={()=>setGuideVisible(false)}>
         <View style={ui.guideOverlay}><View style={ui.guideCard}>

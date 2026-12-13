@@ -34,6 +34,11 @@ export interface Carpeta {
   nombre: string;
   icono: string;
   color: string;
+  /** Cada carpeta recuerda su modo visual de tablero. */
+  vista?: 'disperso' | 'ordenado';
+  /** Ubicación del cuadro dentro del lienzo de la carpeta padre. */
+  tablero_x?: number;
+  tablero_y?: number;
   eliminado?: boolean; // AMPLIACIÓN: borrado lógico
   lote_eliminacion?: Id | null; // AMPLIACIÓN: restauración de árboles
 }
@@ -49,6 +54,13 @@ export interface Pendiente {
   estado: 'pendiente' | 'completado';
   fecha_creacion: string; // ISO timestamp
   fecha_completado: string | null;
+  /** Propiedades visuales del Post-it; opcionales para notas anteriores. */
+  nota_color?: string;
+  nota_tamano?: 'pequena' | 'mediana' | 'grande';
+  nota_rotacion?: number;
+  nota_x?: number;
+  nota_y?: number;
+  nota_favorita?: boolean;
   eliminado?: boolean; // AMPLIACIÓN
   lote_eliminacion?: Id | null; // AMPLIACIÓN
 }

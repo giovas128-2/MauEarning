@@ -1,0 +1,26 @@
+name: Validar TypeScript
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/postit-carpetas-zoom]
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Validar tipos
+        run: npx tsc --noEmit
+      - name: Validar compilación web
+        run: npx expo export --platform web --output-dir dist-ci
+      - name: Validar bundle Android
+        run: npx expo export --platform android --output-dir dist-android-ci
