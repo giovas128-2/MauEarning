@@ -194,7 +194,7 @@ function historyFor(taskId:string, action:string, title:string):Historial {
     accion:action, fecha:localDate(), hora:localTime(), titulo_referencia:title };
 }
 
-export async function saveFolder(data:{ name:string; icon:string; color:string; parent?:string|null }):Promise<Carpeta> {
+export async function saveFolder(data:{ name:string; icon:string; color:string; parent?:string|null; vista?:'disperso'|'ordenado' }):Promise<Carpeta> {
   const owner=uid();
   if (!data.name.trim()) throw new Error('Escribe el nombre de la carpeta.');
   if (data.parent) {
@@ -203,11 +203,36 @@ export async function saveFolder(data:{ name:string; icon:string; color:string; 
   }
   const folder:Carpeta = { id_carpeta:nextId(COLECCIONES.carpetas), id_usuario:owner,
     id_carpeta_padre:data.parent||null, nombre:data.name.trim(), icono:data.icon, color:data.color,
+    vista:data.vista==='ordenado'?'ordenado':'disperso',
     eliminado:false,lote_eliminacion:null };
   await enqueue([record(COLECCIONES.carpetas,folder.id_carpeta,folder)]);
   return folder;
 }
-export async function saveTask(data:{title:string;description:string;type:Pendiente['tipo'];date:string;time:string;folderId:string|null}):Promise<Pendiente> {
+/** Actualiza una carpeta sin afectar sus subcarpetas ni su contenido. */
+export async function updateFolderView(folderId:string, vista:'disperso'|'ordenado'):Promise<void> {
+  const owner=uid();
+  const current=await localItem<Carpeta>(COLECCIONES.carpetas,folderId);
+  if(!current||current.eliminado||current.id_usuario!==owner)throw new Error('Carpeta no disponible.');
+  await enqueue([record(COLECCIONES.carpetas,folderId,{...current,vista})]);
+}
+
+/** Guarda la apariencia de una nota; no modifica fecha, hora ni avisos programados. */
+export async function updateTaskAppearance(
+  taskId:string,
+  changes:Partial<Pick<Pendiente,'nota_color'|'nota_tamano'|'nota_rotacion'|'nota_x'|'nota_y'|'nota_favorita'>>,
+):Promise<void> {
+  const owner=uid();
+  const current=await localItem<Pendiente>(COLECCIONES.pendientes,taskId);
+  if(!current||current.eliminado||current.id_usuario!==owner)throw new Error('Nota no disponible.');
+  if(changes.nota_color!==undefined && !/^#[0-9a-fA-F]{6}$/.test(changes.nota_color))throw new Error('Color no válido.');
+  if(changes.nota_tamano!==undefined && !['pequena','mediana','grande'].includes(changes.nota_tamano))throw new Error('Tamaño no válido.');
+  if(changes.nota_rotacion!==undefined && (!Number.isFinite(changes.nota_rotacion)||Math.abs(changes.nota_rotacion)>30))throw new Error('Rotación no válida.');
+  for(const v of [changes.nota_x,changes.nota_y])if(v!==undefined && (!Number.isFinite(v)||v<0||v>10000))throw new Error('Posición no válida.');
+  if(changes.nota_favorita!==undefined && typeof changes.nota_favorita!=='boolean')throw new Error('Favorito no válido.');
+  if(Object.keys(changes).length)await enqueue([record(COLECCIONES.pendientes,taskId,{...current,...changes})]);
+}
+
+export async function saveTask(data:{title:string;description:string;type:Pendiente['tipo'];date:string;time:string;folderId:string|null;noteColor?:string}):Promise<Pendiente> {
   const owner=uid();
   if (!data.title.trim()) throw new Error('Escribe el pendiente.');
   if (!['tarea','recordatorio','alarma'].includes(data.type)) throw new Error('Tipo de pendiente inválido.');
@@ -222,6 +247,8 @@ export async function saveTask(data:{title:string;description:string;type:Pendie
     id_pendiente:nextId(COLECCIONES.pendientes), id_usuario:owner, id_carpeta:data.folderId,
     titulo:data.title.trim(), descripcion:data.description.trim(),tipo:data.type,
     fecha:data.date,hora:data.time,estado:'pendiente',fecha_creacion:stamp(),fecha_completado:null,
+    nota_color:/^#[0-9a-fA-F]{6}$/.test(data.noteColor??'')?data.noteColor:'#B6E6DD',nota_tamano:'mediana',
+    nota_rotacion:0,nota_favorita:false,
     eliminado:false,lote_eliminacion:null,
   };
   const entries:OfflineRecord[]=[record(COLECCIONES.pendientes,item.id_pendiente,item)];
@@ -311,7 +338,7 @@ export async function restoreTrash(entry:Papelera, allFolders:Carpeta[],tasks:Pe
   await enqueue(records);
 }
 
-export async function updateTask(task:Pendiente,changes:{title:string;description:string;type:Pendiente['tipo'];date:string;time:string;folderId:string|null}):Promise<void> {
+export async function updateTask(task:Pendiente,changes:{title:string;description:string;type:Pendiente['tipo'];date:string;time:string;folderId:string|null;noteColor?:string}):Promise<void> {
   const owner=uid();
   if(task.id_usuario!==owner||task.eliminado)throw new Error('No puedes editar este pendiente.');
   const title=changes.title.trim();
@@ -327,7 +354,8 @@ export async function updateTask(task:Pendiente,changes:{title:string;descriptio
   const fresh=await localItem<Pendiente>(COLECCIONES.pendientes,task.id_pendiente);
   if(!fresh||fresh.eliminado)throw new Error('El pendiente no está disponible.');
   const next:Pendiente={...fresh,titulo:title,descripcion:changes.description.trim(),tipo:changes.type,
-    fecha:changes.date,hora:changes.time,id_carpeta:changes.folderId};
+    fecha:changes.date,hora:changes.time,id_carpeta:changes.folderId,
+     nota_color:/^#[0-9a-fA-F]{6}$/.test(changes.noteColor??'')?changes.noteColor:fresh.nota_color};
   const records:OfflineRecord[]=[record(COLECCIONES.pendientes,next.id_pendiente,next)];
   const notices=(await localList<Notificacion>(COLECCIONES.notificaciones)).filter(n=>n.id_pendiente===task.id_pendiente);
   for(const n of notices){
